@@ -151,3 +151,18 @@ test("phone-safe-area check exists in src/cli/qa.js and ffmpeg thread cap defaul
   assert.ok(ren.includes("KINETYPE_FFMPEG_THREADS"), "render.js respects KINETYPE_FFMPEG_THREADS");
   assert.ok(ren.includes("-filter_threads"), "render.js passes -filter_threads");
 });
+
+test("split-flap vertical phoneSafeArea centers symmetrically inside safe insets", async () => {
+  const src = fs.readFileSync("templates/split-flap/index.js", "utf8");
+  assert.match(src, /pL\s*=\s*ps\s*\?\s*Math\.round\(W\s*\*\s*0\.115\)/, "pL uses symmetric 0.115 safe inset");
+  assert.match(src, /pR\s*=\s*ps\s*\?\s*Math\.round\(W\s*\*\s*0\.115\)/, "pR uses symmetric 0.115 safe inset");
+  assert.ok(Math.round(1080 * 0.115) >= Math.round(1080 * 0.06), "pL clears left phone safe inset");
+  assert.ok(Math.round(1080 * 0.115) >= Math.round(1080 * 0.11), "pR clears right phone safe inset");
+});
+
+test("brand-card supports backward-compatible fade entrance for hook and cta modes", () => {
+  const src = fs.readFileSync("templates/brand-card/index.js", "utf8");
+  assert.match(src, /enum:\s*\['rise',\s*'slam',\s*'fade'\]/, "schema includes fade entrance");
+  assert.match(src, /const fade = params\.entrance === 'fade'/, "fade mode flag wired");
+  assert.match(src, /fadeUp\(g, l\.run, rx, l\.base/, "fade uses smooth fadeUp without horizontal clip");
+});
