@@ -180,11 +180,17 @@ export default {
     } else region = { x: mx, y: headTop, w: W - mx - (ps ? Math.round(W * 0.125) : mx), h: bottom - headTop };
     const hasPhoto = !tile && vert && Boolean(C.photo && ctx.media?.src?.[C.photo]);
     const safeHeadTop = ps && hasPhoto ? Math.max(headTop, Math.round(H * 0.105)) : headTop;
+    const pmPhoto = hasPhoto ? ctx.media.src[C.photo] : null;
+    const photoBandY = Math.round(safeHeadTop + (bottom - safeHeadTop) * 0.49);
+    const photoMaxH = Math.round((bottom - safeHeadTop) * 0.45);
+    const photoFitH = pmPhoto && pmPhoto.w > 0 && pmPhoto.h > 0
+      ? Math.min(photoMaxH, Math.max(Math.round(120 * unit), Math.round(region.w * (pmPhoto.h / pmPhoto.w))))
+      : photoMaxH;
     const photoBox = hasPhoto ? {
       x: mx,
-      y: Math.round(safeHeadTop + (bottom - safeHeadTop) * 0.49),
+      y: photoBandY + Math.round((photoMaxH - photoFitH) * 0.15),
       w: region.w,
-      h: Math.round((bottom - safeHeadTop) * 0.45),
+      h: photoFitH,
     } : null;
     if (photoBox) {
       region = { ...region, y: safeHeadTop, h: photoBox.y - safeHeadTop - Math.round(44 * unit) };
@@ -514,7 +520,7 @@ export default {
       const uBase = beside ? by + bH / 2 + uCap / 2 : by + bH + urlDrop - uCap * 0.5;
       const uX = beside ? rx + bW + 44 * unit + dotR * 2 + 16 * unit : rx;
       const nW = lines.reduce((a, l) => a + l.wm.n, 0);
-      const tH = 0.35, wStep = 0.085, tB = tH + nW * wStep + 0.3, tU = tB + 0.3;
+      const tH = 0.14, wStep = 0.06, tB = tH + nW * wStep + 0.12, tU = tB + 0.12;
       M = {
         endT: tU + 0.9 + HOLD,
         reg(k) {
