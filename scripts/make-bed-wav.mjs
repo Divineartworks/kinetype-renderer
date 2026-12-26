@@ -76,13 +76,33 @@ if (stemFile) {
   const { ml, mr, frames } = readWav48Stereo(path.resolve(stemFile));
   if (frames === 0) throw new Error(`Empty WAV stem: ${stemFile}`);
   const stemGain = Number(cfg.musicGain ?? 1.0);
-  const startOff = Math.round(Number(cfg.musicOffset ?? 0) * SR) % frames;
+  const startOff = ((Math.round(Number(cfg.musicOffset ?? 0) * SR) % frames) + frames) % frames;
+  // Equal-power crossfade across loop wrap boundary (starts xfade BEFORE end so every transition is continuous)
+  const xfade = Math.min(Math.floor(SR * Number(cfg.loopCrossfade ?? 2.0)), Math.floor(frames * 0.25));
+  const loopPeriod = xfade > 0 && frames > xfade ? frames - xfade : frames;
+  const effStart = startOff >= loopPeriod ? startOff % loopPeriod : startOff;
   for (let i = 0; i < N; i++) {
     const t = i / SR;
     const env = Math.min(1, t / Math.max(0.01, fadeInS)) * Math.min(1, Math.max(0, (DUR - t) / Math.max(0.01, fadeOutS)));
-    const idx = (startOff + i) % frames;
-    L[i] += ml[idx] * stemGain * env;
-    R[i] += mr[idx] * stemGain * env;
+    let sl, sr;
+    const pos = effStart + i;
+    if (loopPeriod < frames && pos >= loopPeriod) {
+      const p = (pos - loopPeriod) % loopPeriod;
+      if (p < xfade) {
+        const u = p / xfade;
+        const gOut = Math.cos(u * Math.PI * 0.5);
+        const gIn = Math.sin(u * Math.PI * 0.5);
+        sl = ml[loopPeriod + p] * gOut + ml[p] * gIn;
+        sr = mr[loopPeriod + p] * gOut + mr[p] * gIn;
+      } else {
+        sl = ml[p]; sr = mr[p];
+      }
+    } else {
+      const idx = pos % frames;
+      sl = ml[idx]; sr = mr[idx];
+    }
+    L[i] += sl * stemGain * env;
+    R[i] += sr * stemGain * env;
   }
 } else {
   const root = Number(cfg.rootHz ?? 220.0);

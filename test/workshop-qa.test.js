@@ -80,6 +80,23 @@ test("make-bed-wav.mjs writes clean 48kHz stereo WAV (synth + --music stem) that
   assert.ok(mixRes.rmsDb >= -24 && mixRes.rmsDb <= -10, `expected mobile-audible mixed RMS (-24..-10 dBFS), got ${mixRes.rmsDb}`);
   assert.ok(mixRes.peakDb <= -1.0, `expected safe mixed peak ceiling <= -1.0 dBFS, got ${mixRes.peakDb}`);
 
+  // --music stem wrap-around: loop a 2.5s stem into a 4.5s output with musicOffset=1.5s and verify zero wrap cliffs
+  const wrapCfg = path.join(tmp, "wrap.json");
+  const wrapWav = path.join(tmp, "wrap.wav");
+  fs.writeFileSync(wrapCfg, JSON.stringify({ dur: 4.5, bpm: 100, musicOffset: 1.5, loopCrossfade: 0.4, cues: [] }));
+  execFileSync("node", ["scripts/make-bed-wav.mjs", "--spec", wrapCfg, "--music", wav, "--out", wrapWav]);
+  const wrapRes = JSON.parse(execFileSync("node", ["scripts/check-audio.mjs", wrapWav], { encoding: "utf8" }));
+  assert.equal(wrapRes.status, "PASS");
+  assert.equal(wrapRes.cliffs, 0);
+
+  // Planted mid-track dropout cliff must FAIL check-audio.mjs
+  const cliffWav = path.join(tmp, "cliff.wav");
+  const cbuf = fs.readFileSync(wrapWav);
+  const startByte = 44 + Math.round(48000 * 2.0) * 4;
+  cbuf.fill(0, startByte, startByte + Math.round(48000 * 0.08) * 4);
+  fs.writeFileSync(cliffWav, cbuf);
+  assert.throws(() => execFileSync("node", ["scripts/check-audio.mjs", cliffWav], { stdio: "pipe" }));
+
   // Planted clipped WAV must FAIL check-audio.mjs
   const badWav = path.join(tmp, "clip.wav");
   const buf = fs.readFileSync(wav);

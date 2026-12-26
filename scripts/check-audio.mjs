@@ -31,15 +31,20 @@ for (const f of files) {
     bad++; continue;
   }
   const nFrames = Math.floor(dataLen / (ch * 2));
-  let peak = 0, sumSq = 0, clips = 0, maxD2 = 0, spikes = 0;
+  let peak = 0, sumSq = 0, clips = 0, maxD2 = 0, spikes = 0, maxCliffDb = 0, cliffs = 0, cliffAtS = null;
   const prev = new Float64Array(ch), prev2 = new Float64Array(ch);
+  const winFrames = Math.max(1, Math.round(sr * 0.02));
+  const winRms = [];
+  let wSum = 0, wCnt = 0;
   for (let i = 0; i < nFrames; i++) {
+    let fSq = 0;
     for (let c = 0; c < ch; c++) {
       const s = buf.readInt16LE(dataOff + (i * ch + c) * 2) / 32768;
       const a = Math.abs(s);
       if (a > peak) peak = a;
       if (a >= 0.999) clips++;
       sumSq += s * s;
+      fSq += s * s;
       if (i >= 2) {
         const d2 = Math.abs(s - 2 * prev[c] + prev2[c]);
         if (d2 > maxD2) maxD2 = d2;
@@ -47,18 +52,38 @@ for (const f of files) {
       }
       prev2[c] = prev[c]; prev[c] = s;
     }
+    wSum += fSq / ch;
+    wCnt++;
+    if (wCnt === winFrames) {
+      winRms.push(Math.sqrt(wSum / wCnt));
+      wSum = 0; wCnt = 0;
+    }
+  }
+  const edgeWins = Math.ceil(1.0 / 0.02);
+  for (let w = Math.max(1, edgeWins); w < winRms.length - edgeWins; w++) {
+    const db0 = winRms[w - 1] > 1e-6 ? 20 * Math.log10(winRms[w - 1]) : -120;
+    const db1 = winRms[w] > 1e-6 ? 20 * Math.log10(winRms[w]) : -120;
+    const louder = Math.max(db0, db1);
+    const delta = db1 - db0;
+    const drop = Math.abs(delta);
+    if (louder > -30 && drop > maxCliffDb) {
+      maxCliffDb = drop;
+      cliffAtS = +(w * 0.02).toFixed(2);
+    }
+    if ((db0 > -30 && delta < -22) || (louder > -30 && drop > 30)) cliffs++;
   }
   const nSamp = nFrames * ch;
   const peakDb = peak > 0 ? +(20 * Math.log10(peak)).toFixed(2) : -Infinity;
   const rmsDb = sumSq > 0 ? +(20 * Math.log10(Math.sqrt(sumSq / nSamp))).toFixed(2) : -Infinity;
-  const ok = clips === 0 && spikes === 0 && peak <= 0.95;
+  const ok = clips === 0 && spikes === 0 && cliffs === 0 && peak <= 0.892;
   if (!ok) bad++;
   console.log(JSON.stringify({
     file: f.split('/').slice(-2).join('/'),
     status: ok ? 'PASS' : 'FAIL',
     sr, ch, sec: +(nFrames / sr).toFixed(2),
     peak: +peak.toFixed(4), peakDb, rmsDb, clips,
-    max_d2: +maxD2.toFixed(4), spikes
+    max_d2: +maxD2.toFixed(4), spikes,
+    maxCliffDb: +maxCliffDb.toFixed(2), cliffs, cliffAtS
   }));
 }
 process.exit(bad ? 1 : 0);
