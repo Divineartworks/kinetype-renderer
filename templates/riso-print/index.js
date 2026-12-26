@@ -189,8 +189,8 @@ export default {
       : vertical
         ? { x: W * 0.6, y: H * 0.56, r: S * 0.4 }
         : { x: W * 0.66, y: H * 0.5, r: S * 0.28 };
-    // gig-poster: the sunburst sits opposite the flush-right type; botanical: lift clear of the hero word on vertical
-    const disc = gig ? { ...disc0, x: W - disc0.x, r: disc0.r * 1.25 } : bot ? { x: W * (vertical ? 0.72 : 0.74), y: H * (vertical ? 0.44 : 0.54), r: disc0.r * (vertical ? 0.78 : 1.05) } : disc0;
+    // gig-poster: the sunburst sits opposite the flush-right type; botanical: nest in open band between subhead and hero
+    const disc = gig ? { ...disc0, x: W - disc0.x, r: disc0.r * 1.25 } : bot ? { x: W * (vertical ? 0.72 : 0.74), y: H * (vertical ? 0.56 : 0.54), r: disc0.r * (vertical ? 0.52 : 1.05) } : disc0;
     const inkShape = new Path2D();
     if (gig) {
       const N = 18;
