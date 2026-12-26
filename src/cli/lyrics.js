@@ -66,7 +66,7 @@ export function distribute(lines) {
       const wsum = span.reduce((s, w) => s + syllables(w.text), 0);
       let acc = tStart;
       const avail = Math.max(0.05, B.t - tStart);
-      for (const w of span) { w.start = acc; acc += (avail * syllables(w.text)) / wsum; }
+      for (const w of span) { w.start = acc; acc += wsum > 0 ? (avail * syllables(w.text)) / wsum : avail / span.length; }
     }
     for (let i = 0; i < ws.length; i++) ws[i].end = ws[i].end ?? Math.min(ws[i + 1]?.start ?? l.end, ws[i].start + Math.max(0.12, syllables(ws[i].text) * 0.42));
     l.start = ws[0]?.start ?? l.start;
@@ -170,13 +170,15 @@ export function alignPlain(text, audio) {
     while (e < flat.length && !flat[e].matched) e++;
     const t0 = k > 0 ? flat[k - 1].end : Math.max(0, (flat[e]?.start ?? 0) - 1.5);
     const t1 = e < flat.length ? flat[e].start : t0 + (e - k) * 0.4;
+    const spanDur = Math.max(0, t1 - t0);
+    const count = e - k;
     const wsum = flat.slice(k, e).reduce((s, w) => s + syllables(w.text), 0);
     let acc = t0;
-    for (let q = k; q < e; q++) { const d = ((t1 - t0) * syllables(flat[q].text)) / wsum; flat[q].start = acc; flat[q].end = acc + d; acc += d; }
+    for (let q = k; q < e; q++) { const d = wsum > 0 ? (spanDur * syllables(flat[q].text)) / wsum : spanDur / count; flat[q].start = acc; flat[q].end = acc + d; acc += d; }
     k = e;
   }
   const matched = flat.filter((w) => w.matched);
-  for (const l of lines) { l.start = l.words[0].start; l.end = l.words[l.words.length - 1].end; }
+  for (const l of lines) { if (!l.words?.length) continue; l.start = l.words[0].start; l.end = l.words[l.words.length - 1].end; }
   // Honest confidence: matched words only count if their timing is plausible —
   // monotonic, not collapsed onto one timestamp, and word-sized.
   let plausible = 0;
