@@ -209,3 +209,135 @@ test("render.js writes H.264 VUI bt709 metadata and make-bed-wav fades smoothly 
   fs.writeFileSync(hotTail, buf);
   assert.throws(() => execFileSync("node", ["scripts/check-audio.mjs", "--require-tail", hotTail], { stdio: "pipe" }));
 });
+
+test("check-brand-film.mjs works from arbitrary cwd, blocks negation-masked claims, and enforces --ban-font", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "kt-w26b-bf-"));
+  const script = path.resolve("scripts/check-brand-film.mjs");
+
+  const masked = path.join(tmp, "masked.json");
+  fs.writeFileSync(masked, JSON.stringify({
+    template: "token-folio",
+    format: { width: 1080, height: 1920 },
+    duration: 4.8,
+    bpm: 90,
+    content: { headline: "Not a treatment for stress.", body: "Actually treats insomnia fast.", footer: "studio.example" },
+  }));
+  let maskedOut = "";
+  assert.throws(() => {
+    try {
+      execFileSync("node", [script, masked, "studio.example"], { cwd: os.tmpdir(), encoding: "utf8", stdio: "pipe" });
+    } catch (e) {
+      maskedOut = e.stdout || "";
+      throw e;
+    }
+  });
+  const maskedJson = JSON.parse(maskedOut);
+  assert.equal(maskedJson.status, "NO-GO");
+  assert.ok(maskedJson.failures.some((f) => f.includes("medical/health claim")), JSON.stringify(maskedJson));
+  assert.ok(maskedJson.warnings.some((w) => w.includes("phoneSafeArea")), JSON.stringify(maskedJson));
+
+  const fontSpec = path.join(tmp, "font.json");
+  fs.writeFileSync(fontSpec, JSON.stringify({
+    template: "token-folio",
+    format: "vertical",
+    duration: 4.8,
+    bpm: 90,
+    rules: { phoneSafeArea: "fail" },
+    fonts: { sans: { family: "Fraunces", weight: 400 } },
+    content: { headline: "Own your catalog.", footer: "studio.example" },
+  }));
+  let fontOut = "";
+  assert.throws(() => {
+    try {
+      execFileSync("node", [script, fontSpec, "studio.example", "--ban-font", "Fraunces"], { cwd: os.tmpdir(), encoding: "utf8", stdio: "pipe" });
+    } catch (e) {
+      fontOut = e.stdout || "";
+      throw e;
+    }
+  });
+  const fontJson = JSON.parse(fontOut);
+  assert.ok(fontJson.failures.some((f) => f.includes("Banned font hit") && f.includes("Fraunces")), JSON.stringify(fontJson));
+
+  const okSpec = path.join(tmp, "ok.json");
+  fs.writeFileSync(okSpec, JSON.stringify({
+    template: "token-folio",
+    format: "vertical",
+    duration: 4.8,
+    bpm: 90,
+    rules: { phoneSafeArea: "fail" },
+    fonts: { sans: { family: "Inter", weight: 500 } },
+    content: { headline: "Not a treatment for stress.", body: "Built for deep work.", footer: "studio.example" },
+  }));
+  const okJson = JSON.parse(execFileSync("node", [script, okSpec, "studio.example", "--ban-font=Fraunces"], { cwd: os.tmpdir(), encoding: "utf8" }));
+  assert.equal(okJson.status, "GO");
+});
+
+test("check-audio.mjs detects DC offset and inverted stereo phase while passing clean or quiet stems", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "kt-w26b-aud-"));
+  const sr = 48000, frames = sr;
+  const writeWav = (name, fn) => {
+    const p = path.join(tmp, name);
+    const b = Buffer.alloc(44 + frames * 4);
+    b.write("RIFF", 0); b.writeUInt32LE(36 + frames * 4, 4); b.write("WAVE", 8);
+    b.write("fmt ", 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22);
+    b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 4, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34);
+    b.write("data", 36); b.writeUInt32LE(frames * 4, 40);
+    for (let i = 0; i < frames; i++) {
+      const [l, r] = fn(i);
+      b.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(l * 32767))), 44 + i * 4);
+      b.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(r * 32767))), 44 + i * 4 + 2);
+    }
+    fs.writeFileSync(p, b);
+    return p;
+  };
+  const clean = writeWav("clean.wav", (i) => {
+    const s = Math.sin((2 * Math.PI * 220 * i) / sr) * 0.25;
+    return [s, s];
+  });
+  const cleanJson = JSON.parse(execFileSync("node", ["scripts/check-audio.mjs", clean], { encoding: "utf8" }));
+  assert.equal(cleanJson.status, "PASS");
+  assert.ok(cleanJson.dcOffset <= 0.001, JSON.stringify(cleanJson));
+  assert.ok(cleanJson.phaseCorr >= 0.99, JSON.stringify(cleanJson));
+
+  const dc = writeWav("dc.wav", (i) => {
+    const s = Math.sin((2 * Math.PI * 220 * i) / sr) * 0.2 + 0.05;
+    return [s, s];
+  });
+  let dcOut = "";
+  assert.throws(() => {
+    try {
+      execFileSync("node", ["scripts/check-audio.mjs", dc], { encoding: "utf8", stdio: "pipe" });
+    } catch (e) {
+      dcOut = e.stdout || "";
+      throw e;
+    }
+  });
+  const dcJson = JSON.parse(dcOut);
+  assert.equal(dcJson.status, "FAIL");
+  assert.ok(dcJson.dcOffset > 0.04, JSON.stringify(dcJson));
+
+  const inv = writeWav("inv.wav", (i) => {
+    const s = Math.sin((2 * Math.PI * 220 * i) / sr) * 0.25;
+    return [s, -s];
+  });
+  let invOut = "";
+  assert.throws(() => {
+    try {
+      execFileSync("node", ["scripts/check-audio.mjs", inv], { encoding: "utf8", stdio: "pipe" });
+    } catch (e) {
+      invOut = e.stdout || "";
+      throw e;
+    }
+  });
+  const invJson = JSON.parse(invOut);
+  assert.equal(invJson.status, "FAIL");
+  assert.ok(invJson.phaseCorr < -0.99, JSON.stringify(invJson));
+
+  const quiet = writeWav("quiet.wav", (i) => {
+    const s = Math.sin((2 * Math.PI * 220 * i) / sr) * 0.003;
+    return [s, -s];
+  });
+  const quietJson = JSON.parse(execFileSync("node", ["scripts/check-audio.mjs", quiet], { encoding: "utf8" }));
+  assert.equal(quietJson.status, "PASS");
+  assert.equal(quietJson.phaseCorr, null);
+});
