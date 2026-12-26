@@ -129,7 +129,14 @@ export default {
     // Architectural showcase frame: real photo/UI plate when provided, else sleek crown (never an empty box)
     const hasPhoto = Boolean(C.photo && ctx.media?.src?.[C.photo]);
     const artTop = topSafe;
-    const artH = Math.round(hasPhoto ? (vert ? H * 0.22 : H * 0.28) : (vert ? H * 0.048 : H * 0.08));
+    const pmGl = hasPhoto ? ctx.media.src[C.photo] : null;
+    const barCnt = (C.bars || []).length;
+    const maxArtH = vert ? H * (barCnt <= 3 ? 0.29 : 0.22) : H * 0.28;
+    const minArtH = vert ? H * 0.115 : H * 0.16;
+    const fitArtH = pmGl && pmGl.w > 0 && pmGl.h > 0
+      ? Math.min(maxArtH, Math.max(minArtH, colW * (pmGl.h / pmGl.w)))
+      : maxArtH;
+    const artH = Math.round(hasPhoto ? fitArtH : (vert ? H * 0.048 : H * 0.08));
     const ribCount = vert ? 14 : 22;
 
     // Kicker + Headline (with orphan balancing)
