@@ -233,7 +233,7 @@ export default {
     const issue = C.issue ? String(C.issue) : '';
     const bR = S * 0.085;
     // the badge sits in the corner the type does not use
-    const badge = { x: gig ? ML + bR * 1.1 : W - MR - bR * 1.1, y: MTop + bR * 1.1, r: bR };
+    const badge = bot && vertical ? { x: ML + bR * 1.15, y: disc.y, r: bR } : { x: gig ? ML + bR * 1.1 : W - MR - bR * 1.1, y: MTop + bR * 1.1, r: bR };
     const bNum = issue ? K.shape(fS, issue, { size: ((badge.r * 0.7) / fS.capHeight) * fS.upm, tracking: 0 }) : null;
     const bNo = K.shape(fM, 'NO.', { size: 22 * unit, tracking: 80, kerning: 'metric' });
     const tBadge = B(SEC.badge);
