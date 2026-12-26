@@ -41,7 +41,7 @@ Catalog with previews: [docs/TEMPLATES.md](docs/TEMPLATES.md).
 | `riso-print` | risograph zine: halftone drums, true overprint third colour, press-stamped type |
 | `prism-editorial` | vertical-first nocturnal editorial title card with procedural prism light bands and phone-safe margins |
 | `token-folio` | high-contrast light editorial companion card with balanced headline lines and phone-safe margins |
-| `glass-ledger` | architectural fluted glass ribs and stepped animated data bars (light stone or dark graphite) |
+| `glass-ledger` | architectural fluted glass ribs and stepped animated data bars (light stone or dark graphite; pass `"rules": {"phoneSafeArea": "fail"}` on 9:16 for 0/7 phone-safe margins) |
 
 ## Product UI: record a real app, frame-exact
 
