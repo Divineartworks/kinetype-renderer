@@ -166,3 +166,16 @@ test("brand-card supports backward-compatible fade entrance for hook and cta mod
   assert.match(src, /const fade = params\.entrance === 'fade'/, "fade mode flag wired");
   assert.match(src, /fadeUp\(g, l\.run, rx, l\.base/, "fade uses smooth fadeUp without horizontal clip");
 });
+
+test("brand-card, glass-ledger, split-flap wrapCols, and editorial-serif whole-word swap stay centered and clean", () => {
+  const bc = fs.readFileSync("templates/brand-card/index.js", "utf8");
+  assert.match(bc, /const mx = ps \? Math\.round\(W \* 0\.115\)/, "brand-card centers vertical mx symmetrically");
+  assert.match(bc, /w:\s*W - 2 \* mx/, "brand-card uses symmetric region width");
+  const gl = fs.readFileSync("templates/glass-ledger/index.js", "utf8");
+  assert.match(gl, /padL = vert \? Math\.round\(W \* \(ps \? 0\.115/, "glass-ledger padL symmetric");
+  assert.match(gl, /padR = vert \? Math\.round\(W \* \(ps \? 0\.115/, "glass-ledger padR symmetric");
+  const es = fs.readFileSync("templates/editorial-serif/index.js", "utf8");
+  assert.match(es, /const qSwap = K\.clamp\(K\.springStep\(t - tSwap/, "editorial-serif uses whole-word swap");
+  const sf = fs.readFileSync("templates/split-flap/index.js", "utf8");
+  assert.match(sf, /Math\.min\(title\.length, 14\)/, "split-flap avoids premature 10-char wrapping");
+});

@@ -246,17 +246,12 @@ export default {
             if (t < tWords[it.k]) return;
             const x = Mx + it.x + shift, y = bases[i] + f.dy;
             if (it.k === swapIdx && italicRun) {
-              // roman letters exit first (0..0.45), italic letters enter after (0.45..1.0): zero double-ghost overlap
-              K.drawRun(g, it.run, x, y, { fill: P.ink, each: (gi, j) => {
-                const q = K.clamp(K.springStep(t - tSwap - j * E8 * 0.12, 1.6, 1));
-                const outA = K.clamp(1 - q / 0.45);
-                return { alpha: f.alpha * o * outA, dy: q * cap * 0.16, blur: f.blur + q * 3 * unit };
-              } });
-              K.drawRun(g, italicRun, x, y, { fill: P.accent, each: (gi, j) => {
-                const q = K.clamp(K.springStep(t - tSwap - j * E8 * 0.12, 1.6, 1));
-                const inA = K.clamp((q - 0.45) / 0.55);
-                return { alpha: o * inA, dy: (1 - q) * -cap * 0.16, blur: (1 - q) * 3 * unit };
-              } });
+              // Whole-word swap avoids per-letter drop-out gaps ("ha d.") while preventing double-ghost overlap.
+              const qSwap = K.clamp(K.springStep(t - tSwap, 1.6, 1));
+              const outA = K.clamp(1 - qSwap / 0.48);
+              const inA = K.clamp((qSwap - 0.42) / 0.58);
+              if (outA > 0.001) K.drawRun(g, it.run, x, y, { fill: P.ink, alpha: f.alpha * o * outA, dy: qSwap * cap * 0.16, blur: f.blur + qSwap * 3 * unit });
+              if (inA > 0.001) K.drawRun(g, italicRun, x, y, { fill: P.accent, alpha: o * inA, dy: (1 - qSwap) * -cap * 0.16, blur: (1 - qSwap) * 3 * unit });
             } else {
               K.drawRun(g, it.run, x, y, { fill: P.ink, alpha: f.alpha * o, blur: f.blur });
             }

@@ -107,10 +107,11 @@ export default {
     const sp = (t, t0, f = SPRING) => K.springStep(t - t0, f.f, f.z);
 
     // ───────── frame of the composition (computed once) ─────────
-    const mx = Math.round(ctx.grid.margin * (land ? 1.25 : vert ? 1.05 : 1.1));
     const ps = vert && ctx.rootRules?.phoneSafeArea === 'fail';
+    // Symmetrically centre vertical phoneSafeArea compositions inside left >= 6% and right >= 11%.
+    const mx = ps ? Math.round(W * 0.115) : Math.round(ctx.grid.margin * (land ? 1.25 : vert ? 1.05 : 1.1));
     const topY = Math.round(vert ? H * (ps ? 0.105 : 0.07) : ctx.grid.margin * 0.95);
-    const botY = H - Math.round(vert ? H * (ps ? 0.17 : 0.06) : ctx.grid.margin * 0.9);
+    const botY = H - Math.round(vert ? H * (ps ? 0.185 : 0.06) : ctx.grid.margin * 0.9);
 
     // logo lockup (top-left; a cta without a product carries it in the block, larger)
     const logoId = night && C.logoNight ? C.logoNight : C.logo;
@@ -126,7 +127,7 @@ export default {
 
     // footnote (R1): small print bottom-left inside the safe area, any mode
     // When phoneSafeArea === 'fail' on vertical, bump to ~22px (clamped to right-edge margin) for mobile feed legibility.
-    const maxFootW = W - mx - (ps ? Math.round(W * 0.125) : mx);
+    const maxFootW = W - 2 * mx;
     let fCap = ps
       ? Math.max(22 * unit, Math.round(Math.min(W, H) * 0.0205))
       : Math.max(16 * unit, Math.round(Math.min(W, H) * 0.0148));
@@ -177,7 +178,7 @@ export default {
       const tw = win.w * s, th = win.h * s;
       const urlRun = kind === 'browser' && C.product.urlLabel ? K.shape(fT, C.product.urlLabel, { size: 13.5, tracking: 0, kerning: 'metric' }) : null;
       tile = { id: C.product.capture, idx, kind, cr, win, s, dsf, x: tx, y: ty, w: tw, h: th, urlRun, vx: tx - win.x * s, vy: ty - win.y * s };
-    } else region = { x: mx, y: headTop, w: W - mx - (ps ? Math.round(W * 0.125) : mx), h: bottom - headTop };
+    } else region = { x: mx, y: headTop, w: W - 2 * mx, h: bottom - headTop };
     const hasPhoto = !tile && vert && Boolean(C.photo && ctx.media?.src?.[C.photo]);
     const safeHeadTop = ps && hasPhoto ? Math.max(headTop, Math.round(H * 0.105)) : headTop;
     const pmPhoto = hasPhoto ? ctx.media.src[C.photo] : null;

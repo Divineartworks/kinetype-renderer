@@ -104,8 +104,8 @@ export default {
     const D = ctx.spec.duration ?? 4.8;
     const u = Math.min(W, H) / 1080;
 
-    const padL = vert ? Math.round(W * (ps ? 0.075 : 0.075)) : Math.round(W * 0.07);
-    const padR = vert ? Math.round(W * (ps ? 0.128 : 0.075)) : Math.round(W * 0.07);
+    const padL = vert ? Math.round(W * (ps ? 0.115 : 0.075)) : Math.round(W * 0.07);
+    const padR = vert ? Math.round(W * (ps ? 0.115 : 0.075)) : Math.round(W * 0.07);
     const colW = W - padL - padR;
     const topSafe = Math.round(vert ? H * (ps ? 0.105 : 0.065) : H * 0.08);
     const botSafe = H - Math.round(vert ? H * (ps ? 0.165 : 0.065) : H * 0.08);
