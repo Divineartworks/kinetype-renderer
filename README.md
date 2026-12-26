@@ -147,6 +147,8 @@ Reference them from the spec (`audio.src`, `audio.analysis`, `audio.start`,
 `content.lyricsSrc`). The song is muxed into the output, and templates lock to
 its real beats.
 
+For quick beds without ffmpeg, `scripts/make-bed-wav.mjs --spec cues.json --out out.wav [--music stem.wav]` writes a 48 kHz 16-bit stereo WAV using either a BPM-synced 4-bar chord progression + felt-key arpeggio or a cleared 48 kHz stereo `--music` stem mixed with SFX cues and a soft limiter. Verify with `scripts/check-audio.mjs out.wav`.
+
 ## For agents
 
 - MCP server: `node /path/to/kinetype/src/mcp/server.js`. Tools:
