@@ -182,3 +182,30 @@ test("brand-card, glass-ledger, split-flap wrapCols, and editorial-serif whole-w
   assert.match(sg, /margin:\s*ps \? Math\.round\(W \* 0\.115\)/, "swiss-grid centers vertical safe margins symmetrically");
   assert.match(bc, /const photoFitW =/, "brand-card hugs aspect-fitted photo width without side-bars");
 });
+
+test("render.js writes H.264 VUI bt709 metadata and make-bed-wav fades smoothly to silence", () => {
+  const ren = fs.readFileSync("src/cli/render.js", "utf8");
+  assert.ok(
+    ren.includes("h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1"),
+    "render.js embeds full H.264 SPS VUI bt709 metadata"
+  );
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "kt-tail-"));
+  const cfg = path.join(tmp, "cues.json");
+  const wav = path.join(tmp, "bed.wav");
+  fs.writeFileSync(cfg, JSON.stringify({ dur: 2.0, bpm: 100, fadeOut: 0.75, cues: [] }));
+  execFileSync("node", ["scripts/make-bed-wav.mjs", "--spec", cfg, "--out", wav]);
+  const res = JSON.parse(execFileSync("node", ["scripts/check-audio.mjs", "--require-tail", wav], { encoding: "utf8" }));
+  assert.equal(res.status, "PASS");
+  assert.ok(res.tailDb <= -50, `expected tailDb <= -50 dBFS, got ${res.tailDb}`);
+  assert.ok(res.tailZeroMs >= 10, `expected trailing silence >= 10 ms, got ${res.tailZeroMs}`);
+
+  // Truncated WAV with hot ending must FAIL --require-tail
+  const hotTail = path.join(tmp, "trunc.wav");
+  const buf = Buffer.from(fs.readFileSync(wav));
+  for (let i = 0; i < 4800 * 2; i++) {
+    const off = buf.length - (4800 * 2 - i) * 2;
+    buf.writeInt16LE(Math.round(Math.sin(i * 0.1) * 12000), off);
+  }
+  fs.writeFileSync(hotTail, buf);
+  assert.throws(() => execFileSync("node", ["scripts/check-audio.mjs", "--require-tail", hotTail], { stdio: "pipe" }));
+});

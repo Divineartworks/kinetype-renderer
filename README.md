@@ -197,6 +197,8 @@ Tests: `npm test` and `node bin/kinetype.js check`. Design notes are in `docs/`.
 
 MIT, see [LICENSE](LICENSE). Copyright (c) 2026 BLACKFORGE AS.
 
+> **H.264 metadata, `xfade` & audio tail notes:** `src/cli/render.js` embeds full H.264 SPS VUI `bt709` metadata (`colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1`). When compositing external FFmpeg `xfade=transition=slideleft` transitions, run `xfade` in `format=rgb24` before converting back to `yuv420p` to prevent FFmpeg's 2px left-edge YUV green chroma stripe. `scripts/make-bed-wav.mjs` defaults to a smooth exponential tail fade (`tailDb <= -50 dBFS`), verifiable via `node scripts/check-audio.mjs --require-tail <file.wav>`.
+
 ### Third-party
 
 Direct npm dependencies (full licence texts ship inside `node_modules`):

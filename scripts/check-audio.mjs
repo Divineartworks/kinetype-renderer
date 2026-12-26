@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // Sample-level audio QA gate (PCM 16-bit WAV): peak dBFS, RMS dBFS, clips, max |Δ²x| click spikes.
 import fs from 'node:fs';
-const files = process.argv.slice(2);
+const args = process.argv.slice(2);
+const requireTail = args.includes('--require-tail');
+const files = args.filter((a) => a !== '--require-tail');
 if (!files.length) {
-  console.error('Usage: node scripts/check-audio.mjs <file.wav> [...]');
+  console.error('Usage: node scripts/check-audio.mjs [--require-tail] <file.wav> [...]');
   process.exit(2);
 }
 let bad = 0;
@@ -72,10 +74,24 @@ for (const f of files) {
     }
     if ((db0 > -30 && delta < -22) || (louder > -30 && drop > 30)) cliffs++;
   }
+  const tailFrames = Math.min(nFrames, Math.max(1, Math.round(sr * 0.10)));
+  let tailPeak = 0, tailZeroFrames = 0, countingZero = true;
+  for (let i = nFrames - 1; i >= 0; i--) {
+    let fAbs = 0;
+    for (let c = 0; c < ch; c++) {
+      const a = Math.abs(buf.readInt16LE(dataOff + (i * ch + c) * 2) / 32768);
+      if (a > fAbs) fAbs = a;
+    }
+    if (nFrames - 1 - i < tailFrames && fAbs > tailPeak) tailPeak = fAbs;
+    if (countingZero && fAbs <= 1e-4) tailZeroFrames++; else countingZero = false;
+  }
+  const tailDb = tailPeak > 0 ? +(20 * Math.log10(tailPeak)).toFixed(2) : -120;
+  const tailZeroMs = +(tailZeroFrames * 1000 / sr).toFixed(1);
   const nSamp = nFrames * ch;
   const peakDb = peak > 0 ? +(20 * Math.log10(peak)).toFixed(2) : -Infinity;
   const rmsDb = sumSq > 0 ? +(20 * Math.log10(Math.sqrt(sumSq / nSamp))).toFixed(2) : -Infinity;
-  const ok = clips === 0 && spikes === 0 && cliffs === 0 && peak <= 0.892;
+  const tailOk = !requireTail || tailDb <= -50;
+  const ok = clips === 0 && spikes === 0 && cliffs === 0 && peak <= 0.892 && tailOk;
   if (!ok) bad++;
   console.log(JSON.stringify({
     file: f.split('/').slice(-2).join('/'),
@@ -83,7 +99,8 @@ for (const f of files) {
     sr, ch, sec: +(nFrames / sr).toFixed(2),
     peak: +peak.toFixed(4), peakDb, rmsDb, clips,
     max_d2: +maxD2.toFixed(4), spikes,
-    maxCliffDb: +maxCliffDb.toFixed(2), cliffs, cliffAtS
+    maxCliffDb: +maxCliffDb.toFixed(2), cliffs, cliffAtS,
+    tailDb, tailZeroMs
   }));
 }
 process.exit(bad ? 1 : 0);
