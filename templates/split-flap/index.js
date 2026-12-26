@@ -303,7 +303,7 @@ export default {
     });
     const colLabels = C.columns ? [
       [C.columns.main || '', bx, 'l'],
-      [!stacked && hasStatus ? C.columns.status || '' : '', colX(textCols + 1), 'l'],
+      [hasStatus ? C.columns.status || '' : '', stacked ? bx + boardW : colX(textCols + 1), stacked ? 'r' : 'l'],
     ] : [];
     if (C.columns) qa.text('column-labels', { box: { x0: bx, y0: lines[title ? 1 : 0].y - labelH, x1: bx + boardW, y1: lines[title ? 1 : 0].y }, size: (ps ? 26 : 16) * unit * 0.7, fg: museum ? (ps ? '#475569' : '#6B665C') : (ps ? '#B8C0CC' : '#8C8C8C'), bg: P.bg, decorative: true });
 
@@ -447,10 +447,11 @@ export default {
       const a = K.clamp((t - beat.t(0.5)) / 0.25);
       if (a <= 0) return;
       const yL = lines[title ? 1 : 0].y - 16 * unit;
-      for (const [s, x] of colLabels) {
+      for (const [s, x, align] of colLabels) {
         if (!s) continue;
         const run = K.shape(fLab, s.toUpperCase(), { size: (ps ? 26 : 16) * unit, tracking: 60, kerning: 'metric' });
-        K.drawRun(g, run, x, yL, { fill: museum ? (ps ? '#475569' : '#6B665C') : (ps ? '#B8C0CC' : '#8C8C8C'), alpha: a });
+        const dx = align === 'r' ? x - run.advance : x;
+        K.drawRun(g, run, dx, yL, { fill: museum ? (ps ? '#475569' : '#6B665C') : (ps ? '#B8C0CC' : '#8C8C8C'), alpha: a });
       }
       // hairline under the title row
       if (title) K.bar(g, bx, lines[0].y + cellH + cellH * titleGap * 0.5, boardW * K.expoOut(K.clamp((t - beat.t(1)) / 0.6)), Math.max(1, 2 * unit), museum ? '#B9B1A1' : '#3A3A3A');
