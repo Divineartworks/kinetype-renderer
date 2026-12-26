@@ -41,9 +41,9 @@ export function layoutQA(info, spec) {
     if (!t.fg || !t.bg) continue;
     const c = contrast(t.fg, t.bg);
     const need = (t.size ?? 0) >= 36 ? 3 : 4.5;
-    if (c < need) lows.push({ label: t.label, ratio: +c.toFixed(2), need });
+    if (c < need) lows.push({ label: t.label, ratio: +c.toFixed(2), need, decorative: !!t.decorative });
   }
-  const hardLows = lows.filter((l) => !qa.texts.find((t) => t.label === l.label)?.decorative);
+  const hardLows = lows.filter((l) => !l.decorative);
   checks.push(check('contrast', hardLows.length ? 'fail' : lows.length ? 'warn' : qa.texts.some((t) => t.fg) ? 'pass' : 'unknown', lows.length ? `${lows.length} text layers below WCAG ratio` : 'all registered text meets WCAG (3:1 large, 4.5:1 small)', lows.length ? lows : undefined));
   // 3. minimum size (phone feeds show a 1080 frame at ~40%)
   const minPx = rules.minTextPx ?? Math.round(Math.min(W, H) * 0.0148); // 16px at 1080
@@ -59,7 +59,7 @@ export function layoutQA(info, spec) {
     const dense = bc?.dense ?? 0, then = bc?.then ?? 0;
     if (dense || then) {
       const beats = beatTimes(spec, info);
-      const tol = 1.01 / info.fps;
+      const tol = Number.isFinite(info.fps) && info.fps > 0 ? 1.01 / info.fps : 0;
       const missing = [];
       beats.forEach((bt, n) => {
         const required = (bc?.until == null || n < bc.until) && (n < dense || (then && (n - dense) % then === 0));
@@ -76,11 +76,19 @@ export function layoutQA(info, spec) {
   return { checks, texts: qa.texts.length, hits: qa.hits.length, notes: qa.notes, warnings: qa.warnings };
 }
 
-function beatTimes(spec, info) {
+export function beatTimes(spec, info) {
+  const dur = info?.duration;
+  if (!Number.isFinite(dur) || dur <= 0) return [];
+  if (spec.audio?.beats?.length) return spec.audio.beats.filter((b) => Number.isFinite(b) && b >= 0 && b < dur);
   const bpm = spec.bpm ?? 120, off = spec.beatOffset ?? 0;
-  if (spec.audio?.beats?.length) return spec.audio.beats.filter((b) => b >= 0 && b < info.duration);
+  if (!Number.isFinite(bpm) || bpm <= 0 || !Number.isFinite(off)) return [];
+  const step = 60 / bpm;
+  const startN = off < 0 ? Math.max(0, Math.ceil((-off - 1e-9) / step)) : 0;
   const out = [];
-  for (let n = 0; off + (n * 60) / bpm < info.duration - 1e-6; n++) out.push(off + (n * 60) / bpm);
+  for (let n = startN; off + n * step < dur - 1e-6 && out.length < 100000; n++) {
+    const bt = off + n * step;
+    if (bt >= 0) out.push(bt);
+  }
   return out;
 }
 
