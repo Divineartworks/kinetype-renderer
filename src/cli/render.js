@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import { startServer, ROOT } from './server.js';
 import { launch, openRuntime, withTimeout } from './browser.js';
 import { resolve as resolveSpec, validate } from './spec.js';
@@ -251,7 +251,13 @@ export async function render(spec, { specPath, specDir, out, samples, shutter, w
 
   const pix = pixq.finish();
   const lq = layoutQA(info, spec);
-  const files = outputs.map((o) => ({ ...o, bytes: fs.statSync(o.file).size, sha256: sha256(fs.readFileSync(o.file)), probe: ffprobe(o.file) }));
+  const files = outputs.map((o) => ({
+    ...o,
+    bytes: fs.statSync(o.file).size,
+    sha256: sha256(fs.readFileSync(o.file)),
+    probe: ffprobe(o.file),
+    decode: verifyDecode(o.file),
+  }));
   fs.writeFileSync(path.join(dir, 'frames.sha256'), hashes.map((h, k) => `${h}  frame_${String(first + k).padStart(5, '0')}`).join('\n') + '\n');
   const receipt = {
     kind: 'kinetype.render_receipt.v1',
@@ -289,7 +295,29 @@ export function verdict(r) {
     if (c.status === 'fail') fails.push(`${c.id}: ${c.detail}`);
     else if (c.status === 'warn') warns.push(`${c.id}: ${c.detail}`);
   }
+  for (const o of r.outputs || []) {
+    const label = path.basename(o.file || o.format || 'output');
+    if (o.probe?.error) fails.push(`probe failed (${label}): ${o.probe.error}`);
+    else if (Array.isArray(o.probe?.streams)) {
+      const vs = o.probe.streams.find((s) => s.width > 0);
+      if (vs && !vs.pix_fmt) fails.push(`video missing pix_fmt (${label}): possible corrupt bitstream`);
+    }
+    if (o.decode && !o.decode.ok) fails.push(`decode errors (${label}): ${o.decode.errors} error line(s)${o.decode.sample ? ' — ' + o.decode.sample : ''}`);
+  }
   return { status: fails.length ? 'fail' : warns.length ? 'pass-with-warnings' : 'pass', fails, warns };
+}
+
+/** Full-stream decode check: catches silent H.264 NAL corruption that ffprobe headers miss. */
+export function verifyDecode(file) {
+  try {
+    const r = spawnSync(FFMPEG, ['-v', 'error', '-i', file, '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
+    const lines = String(r.stderr || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (r.error) return { ok: false, errors: 1, sample: String(r.error.message || r.error).slice(0, 180) };
+    if (r.status !== 0 && lines.length === 0) return { ok: false, errors: 1, sample: `ffmpeg exit ${r.status}` };
+    return { ok: r.status === 0 && lines.length === 0, errors: lines.length, ...(lines.length ? { sample: lines[0].slice(0, 180) } : {}) };
+  } catch (e) {
+    return { ok: false, errors: 1, sample: String(e.message || e).slice(0, 180) };
+  }
 }
 
 export function ffprobe(file) {
