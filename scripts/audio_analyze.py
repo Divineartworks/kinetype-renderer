@@ -21,16 +21,26 @@ def _grid_fit(beats, dur):
     offset+period over all beats, drop outliers (>35 ms) and refit.
     Returns (inlier_fraction, rms_ms_of_inliers, period, offset)."""
     b = np.asarray(beats, dtype=float)
+    b = np.unique(b[np.isfinite(b)])
     if len(b) < 8:
         return 0.0, 1e9, None, None
     d = np.diff(b)
     per0 = float(np.median(d))
+    if not np.isfinite(per0) or per0 <= 0.0:
+        return 0.0, 1e9, None, None
     k = np.concatenate([[0], np.cumsum(np.maximum(1, np.round(d / per0)))])
+    if not np.all(np.isfinite(k)):
+        return 0.0, 1e9, None, None
     keep = np.ones(len(b), bool)
     off = per = None
     for _ in range(3):
         A = np.vstack([np.ones(keep.sum()), k[keep]]).T
-        (off, per), *_ = np.linalg.lstsq(A, b[keep], rcond=None)
+        try:
+            (off, per), *_ = np.linalg.lstsq(A, b[keep], rcond=None)
+        except np.linalg.LinAlgError:
+            return 0.0, 1e9, None, None
+        if not (np.isfinite(off) and np.isfinite(per) and per > 0.0):
+            return 0.0, 1e9, None, None
         res = b - (off + k * per)
         keep = np.abs(res) < 0.035
         if keep.sum() < 6:
