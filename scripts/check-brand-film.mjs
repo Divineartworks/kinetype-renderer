@@ -13,10 +13,20 @@ const argv = process.argv.slice(2);
 const bannedFonts = [];
 const positional = [];
 for (let i = 0; i < argv.length; i++) {
-  if (argv[i] === '--ban-font' && argv[i + 1]) {
-    bannedFonts.push(argv[++i]);
+  if (argv[i] === '--ban-font') {
+    const val = argv[++i];
+    if (!val || !val.trim()) {
+      console.log(JSON.stringify({ spec: null, status: 'FAIL', warnings: [], failures: ['Missing value for --ban-font'] }));
+      process.exit(2);
+    }
+    bannedFonts.push(val.trim());
   } else if (argv[i].startsWith('--ban-font=')) {
-    bannedFonts.push(argv[i].slice('--ban-font='.length));
+    const val = argv[i].slice('--ban-font='.length).trim();
+    if (!val) {
+      console.log(JSON.stringify({ spec: null, status: 'FAIL', warnings: [], failures: ['Empty value for --ban-font'] }));
+      process.exit(2);
+    }
+    bannedFonts.push(val);
   } else {
     positional.push(argv[i]);
   }
@@ -30,7 +40,13 @@ if (!specPath || !fs.existsSync(specPath)) {
 }
 
 const fullText = fs.readFileSync(specPath, 'utf8');
-const spec = JSON.parse(fullText);
+let spec;
+try {
+  spec = JSON.parse(fullText);
+} catch (err) {
+  console.log(JSON.stringify({ spec: specPath, status: 'FAIL', warnings: [], failures: [`Invalid JSON: ${err.message}`] }));
+  process.exit(1);
+}
 const rawText = JSON.stringify(spec.content || {}).toLowerCase();
 
 const failures = [];
