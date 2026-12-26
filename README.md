@@ -39,6 +39,9 @@ Catalog with previews: [docs/TEMPLATES.md](docs/TEMPLATES.md).
 | `echo-stack` | loopable hype wall of a giant word rippling on the beat, cut to lockup |
 | `marquee-bands` | loopable drop/event promo: crossing ticker bands locked to tempo |
 | `riso-print` | risograph zine: halftone drums, true overprint third colour, press-stamped type |
+| `prism-editorial` | vertical-first nocturnal editorial title card with procedural prism light bands and phone-safe margins |
+| `token-folio` | high-contrast light editorial companion card with balanced headline lines and phone-safe margins |
+| `glass-ledger` | architectural fluted glass ribs and stepped animated data bars (light stone or dark graphite) |
 
 ## Product UI: record a real app, frame-exact
 
