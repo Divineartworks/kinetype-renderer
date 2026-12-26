@@ -56,6 +56,7 @@ export function buildScene(template, spec, env) {
     renderScale: env.scale ?? 1,
     media: env.media,
     templates: env.templates || {},
+    rootRules: env.rootRules ?? spec.rules ?? {},
     qa: {
       /** Register readable text for layout/contrast QA. box in design px. */
       text: (label, o) => sink.texts.push({ label: pre + label, ...o, ...(at ? { at } : {}) }),
@@ -87,7 +88,7 @@ export function buildScene(template, spec, env) {
       };
       // probe: build only to measure (e.g. natural duration) — record nothing
       const qaSink = opts.probe ? { texts: [], hits: [], keyframes: [], notes: [], warnings: [], checks: [], overlays: [] } : env.qa;
-      return buildScene(t, childSpec, { ...env, qa: qaSink, fonts: fontsView, at: at + (opts.at ?? 0), label: pre + (opts.label ?? ns), noKeyframes: opts.keyframes === false || env.noKeyframes });
+      return buildScene(t, childSpec, { ...env, rootRules: env.rootRules ?? spec.rules ?? {}, qa: qaSink, fonts: fontsView, at: at + (opts.at ?? 0), label: pre + (opts.label ?? ns), noKeyframes: opts.keyframes === false || env.noKeyframes });
     },
   };
   const scene = template.build(ctx);

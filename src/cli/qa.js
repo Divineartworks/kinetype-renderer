@@ -13,6 +13,28 @@ export function layoutQA(info, spec) {
   // 1. safe area
   const out = qa.texts.filter((t) => t.box && (t.box.x0 < safe - 0.5 || t.box.y0 < safe - 0.5 || t.box.x1 > W - safe + 0.5 || t.box.y1 > H - safe + 0.5) && !t.bleed);
   checks.push(check('safe-area', qa.texts.length ? (out.length ? 'fail' : 'pass') : 'unknown', qa.texts.length ? `${out.length}/${qa.texts.length} registered text boxes cross the ${safe}px safe margin` : 'template registered no text boxes', out.length ? out.map((t) => ({ label: t.label, box: roundBox(t.box) })) : undefined));
+  // 1b. vertical phone feed UI safe-area (TikTok / Reels / Shorts chrome covers edges)
+  const isVerticalFeed = H >= W * 1.5;
+  if (isVerticalFeed && rules.phoneSafeArea !== false) {
+    const pad = rules.phoneSafeInsets ?? {
+      top: Math.round(H * 0.095),    // ~182px @ 1920 (tabs/search/status)
+      bottom: Math.round(H * 0.15),  // ~288px @ 1920 (caption/audio/bar)
+      left: Math.round(W * 0.06),    // ~65px @ 1080
+      right: Math.round(W * 0.11),   // ~119px @ 1080 (action buttons)
+    };
+    const covered = qa.texts.filter((t) => t.box && !t.bleed && !t.decorative && (
+      t.box.x0 < pad.left - 0.5 ||
+      t.box.y0 < pad.top - 0.5 ||
+      t.box.x1 > W - pad.right + 0.5 ||
+      t.box.y1 > H - pad.bottom + 0.5
+    ));
+    const status = !qa.texts.length ? "unknown" : (covered.length ? (rules.phoneSafeArea === "fail" ? "fail" : "warn") : "pass");
+    checks.push(check("phone-safe-area", status,
+      qa.texts.length
+        ? `${covered.length}/${qa.texts.length} readable text boxes sit under TikTok/Reels/Shorts UI margins (top ${pad.top}, right ${pad.right}, bottom ${pad.bottom}, left ${pad.left}px)`
+        : "template registered no text boxes",
+      covered.length ? covered.map((t) => ({ label: t.label, box: roundBox(t.box) })) : undefined));
+  }
   // 2. contrast
   const lows = [];
   for (const t of qa.texts) {
