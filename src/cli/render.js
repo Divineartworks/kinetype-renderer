@@ -112,7 +112,8 @@ function ffmpegArgs({ W, H, fps, formats, crf, dir, name, audio, transparent, pr
       const file = path.join(dir, fileNameFor(name, f));
       args.push(...aud, '-vf', 'scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p',
         '-c:v', 'libx264', '-preset', preset, '-crf', String(crf), '-profile:v', 'high', '-tune', 'animation',
-        '-threads', ffThreads, '-x264-params', `aq-mode=3:threads=${ffThreads}:lookahead_threads=1`, ...tags, '-color_range', 'tv', '-movflags', '+faststart', file);
+        '-threads', ffThreads, '-x264-params', `aq-mode=3:threads=${ffThreads}:lookahead_threads=1`, ...tags, '-color_range', 'tv',
+        '-bsf:v', 'h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1', '-movflags', '+faststart', file);
       outputs.push({ format: f, file });
     } else if (f === 'prores' || f === 'mov-alpha') {
       const file = path.join(dir, fileNameFor(name, f));

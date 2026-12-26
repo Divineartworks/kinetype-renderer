@@ -275,14 +275,18 @@ if (N > 0 && sumSq > 0 && Number.isFinite(targetRmsDb)) {
   }
 }
 
-// Ensure clean fade-in/out on final normalized mix (prevents stem-edge pops)
-const edgeIn = Math.round(0.02 * SR), edgeOut = Math.round(0.08 * SR);
+// Ensure clean fade-in/out on final normalized mix (prevents stem-edge pops & abrupt cutoff tails)
+const edgeIn = Math.round(0.02 * SR);
+const postFadeOutS = Math.max(0.08, Number(cfg.tailFadeOut ?? Math.min(fadeOutS, DUR * 0.4)));
+const edgeOut = Math.round(postFadeOutS * SR);
+const fadeOutExp = (cfg.fadeOutCurve ?? 'exp') === 'linear' ? 1.0 : Number(cfg.fadeOutPower ?? 3.0);
 for (let i = 0; i < Math.min(edgeIn, N); i++) {
   const g = i / edgeIn;
   L[i] *= g; R[i] *= g;
 }
 for (let i = 0; i < Math.min(edgeOut, N); i++) {
-  const g = i / edgeOut;
+  const u = i / Math.max(1, edgeOut - 1);
+  const g = Math.pow(u, fadeOutExp);
   const idx = N - 1 - i;
   L[idx] *= g; R[idx] *= g;
 }
