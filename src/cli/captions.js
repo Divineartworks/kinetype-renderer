@@ -17,12 +17,16 @@ function probe(file) {
 
 /** Mean luma (0..1) of a few frames → an exposure lift that lands mid-grey faces around 0.42. */
 export function autoExposure(file, duration) {
+  if (!Number.isFinite(duration) || duration <= 0) return 1;
   const vals = [];
   for (const f of [0.15, 0.4, 0.65, 0.9]) {
     const out = execFileSync('ffmpeg', ['-v', 'error', '-ss', String(duration * f), '-i', file, '-frames:v', '1', '-vf', 'scale=64:-2,format=gray', '-f', 'rawvideo', '-'], { cwd: ROOT, maxBuffer: 1 << 24 });
+    if (!out.length) continue;
     vals.push(out.reduce((a, x) => a + x, 0) / out.length / 255);
   }
+  if (!vals.length) return 1;
   const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+  if (!Number.isFinite(mean)) return 1;
   return Math.max(1, Math.min(2.2, 0.42 / Math.max(0.05, mean)));
 }
 
