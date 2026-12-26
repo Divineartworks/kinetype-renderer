@@ -246,14 +246,16 @@ export default {
             if (t < tWords[it.k]) return;
             const x = Mx + it.x + shift, y = bases[i] + f.dy;
             if (it.k === swapIdx && italicRun) {
-              // roman letters sink away, italic letters settle in, one glyph per 1/32
+              // roman letters exit first (0..0.45), italic letters enter after (0.45..1.0): zero double-ghost overlap
               K.drawRun(g, it.run, x, y, { fill: P.ink, each: (gi, j) => {
                 const q = K.clamp(K.springStep(t - tSwap - j * E8 * 0.12, 1.6, 1));
-                return { alpha: f.alpha * o * (1 - q), dy: q * cap * 0.16, blur: f.blur + q * 4 * unit };
+                const outA = K.clamp(1 - q / 0.45);
+                return { alpha: f.alpha * o * outA, dy: q * cap * 0.16, blur: f.blur + q * 3 * unit };
               } });
               K.drawRun(g, italicRun, x, y, { fill: P.accent, each: (gi, j) => {
                 const q = K.clamp(K.springStep(t - tSwap - j * E8 * 0.12, 1.6, 1));
-                return { alpha: o * q, dy: (1 - q) * -cap * 0.16, blur: (1 - q) * 4 * unit };
+                const inA = K.clamp((q - 0.45) / 0.55);
+                return { alpha: o * inA, dy: (1 - q) * -cap * 0.16, blur: (1 - q) * 3 * unit };
               } });
             } else {
               K.drawRun(g, it.run, x, y, { fill: P.ink, alpha: f.alpha * o, blur: f.blur });
