@@ -150,7 +150,7 @@ export default {
     const heroTop = K.snap(H - MBot - labSize * 2.2 - S * 0.015, 2) - heroRun0.capPx;
     const stampW = IW * (landscape ? 0.46 : vertical ? 0.9 : bot ? 0.52 : 0.6);
     // x of a run for the style's alignment (flush-left / flush-right / centred)
-    const ax = (r, w) => (align === 'right' ? W - M - (w ?? r.inkRight) : align === 'center' ? W / 2 - (w != null ? w / 2 : (r.inkLeft + r.inkRight) / 2) : M - (w != null ? 0 : r.inkLeft));
+    const ax = (r, w) => (align === 'right' ? W - MR - (w ?? r.inkRight) : align === 'center' ? W / 2 - (w != null ? w / 2 : (r.inkLeft + r.inkRight) / 2) : ML - (w != null ? 0 : r.inkLeft));
     const sub = (C.subhead || '').toUpperCase();
     const subSize = Math.max(24 * unit, Math.min(30 * unit, stampW / Math.max(8, sub.length * 0.62)));
     const subLines = sub ? K.balanceLines(fM, sub, stampW, { size: subSize, tracking: 30, kerning: 'metric' }) : [];
@@ -176,7 +176,7 @@ export default {
     });
     sIn.forEach((t) => qa.hit(t, 'stamp'));
     sRuns.forEach((r, i) => qa.text('stamp-' + i, { box: K.runBox(r, ax(r), sBases[i]), size: r.capPx, fg: P.over, bg: P.bg }));
-    const subX = (r) => (align === 'left' ? M : ax(r, r.advance));
+    const subX = (r) => (align === 'left' ? ML : ax(r, r.advance));
     const lastStamp = sBases[sBases.length - 1];
     const subBases = subRuns.length ? K.stackInk(subRuns, { top: lastStamp + S * 0.04, gap: subSize * 0.45, grid: 2 }) : [];
     const tSub = B(SEC.sub);
@@ -189,8 +189,8 @@ export default {
       : vertical
         ? { x: W * 0.6, y: H * 0.56, r: S * 0.4 }
         : { x: W * 0.66, y: H * 0.5, r: S * 0.28 };
-    // gig-poster: the sunburst sits opposite the flush-right type; botanical: leaves centred behind
-    const disc = gig ? { ...disc0, x: W - disc0.x, r: disc0.r * 1.25 } : bot ? { x: W * 0.74, y: H * (vertical ? 0.58 : 0.54), r: disc0.r * 1.05 } : disc0;
+    // gig-poster: the sunburst sits opposite the flush-right type; botanical: lift clear of the hero word on vertical
+    const disc = gig ? { ...disc0, x: W - disc0.x, r: disc0.r * 1.25 } : bot ? { x: W * (vertical ? 0.72 : 0.74), y: H * (vertical ? 0.44 : 0.54), r: disc0.r * (vertical ? 0.78 : 1.05) } : disc0;
     const inkShape = new Path2D();
     if (gig) {
       const N = 18;
