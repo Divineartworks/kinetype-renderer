@@ -41,6 +41,9 @@ function readWav48Stereo(file) {
     const sz = b.readUInt32LE(off + 4);
     const body = off + 8;
     if (id === 'fmt ') {
+      if (sz < 16 || body + sz > b.length) {
+        throw new Error(`Truncated fmt chunk in WAV: ${file}`);
+      }
       fmt = {
         audioFormat: b.readUInt16LE(body),
         channels: b.readUInt16LE(body + 2),
@@ -132,7 +135,11 @@ if (stemFile) {
   const bg = Number(cfg.bedGain ?? 0.090);
   const beatS = 60 / BPM;
   const barS = beatS * 4;
-  const arpStepS = beatS / Number(cfg.arpSubdiv ?? 2); // eighth-note felt pluck pulse
+  const arpSubdiv = Number(cfg.arpSubdiv ?? 2);
+  if (!Number.isFinite(arpSubdiv) || arpSubdiv <= 0 || arpSubdiv > 16) {
+    throw new Error(`Invalid arpSubdiv=${cfg.arpSubdiv}: expected finite number in (0, 16]`);
+  }
+  const arpStepS = beatS / arpSubdiv; // eighth-note felt pluck pulse
   const pluckGain = Number(cfg.pluckGain ?? bg * 1.15);
   const pulseAmt = Number(cfg.pulse ?? bg * 0.28);
 

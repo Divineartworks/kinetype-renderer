@@ -441,3 +441,20 @@ test("check-brand-film.mjs fails closed with JSON on invalid JSON and missing/em
     assert.ok(Array.isArray(j.failures) && j.failures.length > 0, out);
   }
 });
+
+test("make-bed-wav.mjs rejects invalid arpSubdiv and truncated fmt chunk cleanly", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "kt-mbw-edge-"));
+  const badSpec = path.join(tmp, "bad_arp.json");
+  fs.writeFileSync(badSpec, JSON.stringify({ dur: 1, arpSubdiv: 0 }));
+  assert.throws(() => execFileSync("node", ["scripts/make-bed-wav.mjs", "--spec", badSpec, "--out", path.join(tmp, "o.wav")], { stdio: "pipe" }));
+
+  const truncWav = path.join(tmp, "trunc.wav");
+  const hdr = Buffer.alloc(12 + 8 + 8 + 8 + 4);
+  hdr.write("RIFF", 0, "ascii"); hdr.writeUInt32LE(hdr.length - 8, 4); hdr.write("WAVE", 8, "ascii");
+  hdr.write("fmt ", 12, "ascii"); hdr.writeUInt32LE(8, 16);
+  hdr.write("data", 28, "ascii"); hdr.writeUInt32LE(4, 32);
+  fs.writeFileSync(truncWav, hdr);
+  const stemSpec = path.join(tmp, "stem.json");
+  fs.writeFileSync(stemSpec, JSON.stringify({ dur: 1 }));
+  assert.throws(() => execFileSync("node", ["scripts/make-bed-wav.mjs", "--spec", stemSpec, "--music", truncWav, "--out", path.join(tmp, "o2.wav")], { stdio: "pipe" }));
+});
