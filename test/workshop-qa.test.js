@@ -341,3 +341,36 @@ test("check-audio.mjs detects DC offset and inverted stereo phase while passing 
   assert.equal(quietJson.status, "PASS");
   assert.equal(quietJson.phaseCorr, null);
 });
+
+test("make-bed-wav.mjs strips DC offset from biased stems, enforces clean silence tail, and rejects invalid dur/bpm", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "kt-w29-bed-"));
+  const sr = 48000, frames = sr * 2;
+  const biasedStem = path.join(tmp, "dc-stem.wav");
+  const b = Buffer.alloc(44 + frames * 4);
+  b.write("RIFF", 0); b.writeUInt32LE(36 + frames * 4, 4); b.write("WAVE", 8);
+  b.write("fmt ", 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22);
+  b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 4, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34);
+  b.write("data", 36); b.writeUInt32LE(frames * 4, 40);
+  for (let i = 0; i < frames; i++) {
+    const s = Math.sin((2 * Math.PI * 220 * i) / sr) * 0.2 + 0.06;
+    b.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(s * 32767))), 44 + i * 4);
+    b.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(s * 32767))), 44 + i * 4 + 2);
+  }
+  fs.writeFileSync(biasedStem, b);
+
+  const cfg = path.join(tmp, "cues.json");
+  const out = path.join(tmp, "clean-out.wav");
+  fs.writeFileSync(cfg, JSON.stringify({ dur: 2.0, bpm: 96, fadeOut: 0.08, cues: [] }));
+  execFileSync("node", ["scripts/make-bed-wav.mjs", "--spec", cfg, "--music", biasedStem, "--out", out]);
+  const res = JSON.parse(execFileSync("node", ["scripts/check-audio.mjs", "--require-tail", out], { encoding: "utf8" }));
+  assert.equal(res.status, "PASS", JSON.stringify(res));
+  assert.ok(res.dcOffset <= 0.002, `expected DC removed, got ${res.dcOffset}`);
+  assert.ok(res.tailDb <= -50, `expected tailDb <= -50 dBFS even with fadeOut=0.08, got ${res.tailDb}`);
+
+  const badCfg = path.join(tmp, "bad.json");
+  fs.writeFileSync(badCfg, JSON.stringify({ dur: 0, bpm: 96, cues: [] }));
+  assert.throws(() => execFileSync("node", ["scripts/make-bed-wav.mjs", "--spec", badCfg, "--out", path.join(tmp, "x.wav")], { stdio: "pipe" }));
+  const badBpm = path.join(tmp, "bad-bpm.json");
+  fs.writeFileSync(badBpm, JSON.stringify({ dur: 2.0, bpm: 0, cues: [] }));
+  assert.throws(() => execFileSync("node", ["scripts/make-bed-wav.mjs", "--spec", badBpm, "--out", path.join(tmp, "y.wav")], { stdio: "pipe" }));
+});

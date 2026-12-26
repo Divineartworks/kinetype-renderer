@@ -21,6 +21,12 @@ if (!specPath || !outPath) {
 const cfg = JSON.parse(fs.readFileSync(specPath, 'utf8'));
 const DUR = Number(cfg.dur ?? 15);
 const BPM = Number(cfg.bpm ?? 96);
+if (!Number.isFinite(DUR) || DUR <= 0 || DUR > 3600) {
+  throw new Error(`Invalid dur=${cfg.dur}: expected finite number in (0, 3600]`);
+}
+if (!Number.isFinite(BPM) || BPM <= 0 || BPM > 400) {
+  throw new Error(`Invalid bpm=${cfg.bpm}: expected finite number in (0, 400]`);
+}
 const N = Math.round(DUR * SR);
 const L = new Float32Array(N), R = new Float32Array(N);
 
@@ -254,6 +260,16 @@ function softLimit(x, ceiling) {
   return x < 0 ? -y : y;
 }
 
+// Remove per-channel DC offset after mixing/filtering so DC-biased input stems cannot trip audio QA.
+if (N > 0) {
+  let sumL = 0, sumR = 0;
+  for (let i = 0; i < N; i++) { sumL += L[i]; sumR += R[i]; }
+  const meanL = sumL / N, meanR = sumR / N;
+  if (Math.abs(meanL) > 1e-6 || Math.abs(meanR) > 1e-6) {
+    for (let i = 0; i < N; i++) { L[i] -= meanL; R[i] -= meanR; }
+  }
+}
+
 // Normalize to mobile-audible RMS target with safe peak ceiling + soft tanh limiter (0 clips, 0 clicks)
 const targetRmsDb = cfg.targetRmsDb != null ? Number(cfg.targetRmsDb) : -16.5;
 const maxPeakDb = cfg.maxPeakDb != null ? Number(cfg.maxPeakDb) : -1.5;
@@ -275,19 +291,26 @@ if (N > 0 && sumSq > 0 && Number.isFinite(targetRmsDb)) {
   }
 }
 
-// Ensure clean fade-in/out on final normalized mix (prevents stem-edge pops & abrupt cutoff tails)
+// Ensure clean fade-in/out on final normalized mix (prevents stem-edge pops & guarantees >=100ms silence tail)
 const edgeIn = Math.round(0.02 * SR);
-const postFadeOutS = Math.max(0.08, Number(cfg.tailFadeOut ?? Math.min(fadeOutS, DUR * 0.4)));
+const postFadeOutS = Math.max(0.24, Number(cfg.tailFadeOut ?? Math.min(fadeOutS, DUR * 0.4)));
 const edgeOut = Math.round(postFadeOutS * SR);
 const fadeOutExp = (cfg.fadeOutCurve ?? 'exp') === 'linear' ? 1.0 : Number(cfg.fadeOutPower ?? 3.0);
 for (let i = 0; i < Math.min(edgeIn, N); i++) {
   const g = i / edgeIn;
   L[i] *= g; R[i] *= g;
 }
-for (let i = 0; i < Math.min(edgeOut, N); i++) {
-  const u = i / Math.max(1, edgeOut - 1);
-  const g = Math.pow(u, fadeOutExp);
+const tailHold = Math.min(Math.round(0.11 * SR), Math.floor(N * 0.2));
+for (let i = 0; i < tailHold; i++) {
   const idx = N - 1 - i;
+  L[idx] = 0; R[idx] = 0;
+}
+const rampEndIdx = N - 1 - tailHold;
+const effRamp = Math.max(0, Math.min(Math.max(Math.round(0.12 * SR), edgeOut - tailHold), rampEndIdx + 1));
+for (let i = 0; i < effRamp; i++) {
+  const u = i / Math.max(1, effRamp - 1);
+  const g = Math.pow(u, fadeOutExp);
+  const idx = rampEndIdx - i;
   L[idx] *= g; R[idx] *= g;
 }
 
@@ -300,8 +323,10 @@ hdr.writeUInt16LE(4, 32); hdr.writeUInt16LE(16, 34);
 hdr.write('data', 36); hdr.writeUInt32LE(N * 4, 40);
 const pcm = Buffer.allocUnsafe(N * 4);
 for (let i = 0; i < N; i++) {
-  pcm.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(L[i] * 32767))), i * 4);
-  pcm.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(R[i] * 32767))), i * 4 + 2);
+  const sl = Number.isFinite(L[i]) ? L[i] : 0;
+  const sr = Number.isFinite(R[i]) ? R[i] : 0;
+  pcm.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(sl * 32767))), i * 4);
+  pcm.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(sr * 32767))), i * 4 + 2);
 }
 fs.writeFileSync(outPath, Buffer.concat([hdr, pcm]));
 console.log(`BED WAV OK: ${outPath} (${DUR}s, ${stemFile ? 'stem=' + path.basename(stemFile) : BPM + ' BPM 4-bar chord+arp'})`);
