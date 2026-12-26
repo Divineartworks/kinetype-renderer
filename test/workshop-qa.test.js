@@ -420,3 +420,24 @@ test("check-audio.mjs fails closed on 0-frame, 0-channel, 0-sample-rate, and tru
     assert.ok(String(j.reason || "").includes(want), `${name} reason mismatch: ${out}`);
   }
 });
+
+test("check-brand-film.mjs fails closed with JSON on invalid JSON and missing/empty --ban-font", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "kt-cbf-edge-"));
+  const badJson = path.join(tmp, "bad.json");
+  fs.writeFileSync(badJson, "{not json");
+  const script = path.resolve("scripts/check-brand-film.mjs");
+  for (const args of [[badJson], [badJson, "--ban-font"], [badJson, "--ban-font="]]) {
+    let out = "";
+    let threw = false;
+    try {
+      execFileSync("node", [script, ...args], { encoding: "utf8", stdio: "pipe" });
+    } catch (e) {
+      threw = true;
+      out = e.stdout || "";
+    }
+    assert.equal(threw, true, `expected fail for ${args.join(" ")}`);
+    const j = JSON.parse(out.trim());
+    assert.equal(j.status, "FAIL", out);
+    assert.ok(Array.isArray(j.failures) && j.failures.length > 0, out);
+  }
+});

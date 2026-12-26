@@ -238,3 +238,15 @@ test('stitch-scenes rejects invalid numeric/transition CLI flags and handles sho
   assert.equal(res.width, 160);
   assert.equal(res.height, 90);
 });
+
+test('check-master-mp4 rejects non-finite or non-positive threshold/skew flags', async () => {
+  const { execFileSync } = await import('node:child_process');
+  for (const args of [
+    ['--stripe-threshold', 'NaN', '/tmp/a.mp4'],
+    ['--stripe-threshold', '-5', '/tmp/a.mp4'],
+    ['--max-av-skew', '0', '/tmp/a.mp4'],
+    ['--max-av-skew', 'NaN', '/tmp/a.mp4'],
+  ]) {
+    assert.throws(() => execFileSync('node', ['scripts/check-master-mp4.mjs', ...args], { stdio: 'pipe' }), `expected fail for ${args.join(' ')}`);
+  }
+});

@@ -253,6 +253,8 @@ function parseCli(argv) {
     else if (a.startsWith('-')) return { error: `Unknown flag: ${a}` };
     else opts.files.push(a);
   }
+  if (!Number.isFinite(opts.stripeThreshold) || opts.stripeThreshold <= 0) return { error: `Invalid --stripe-threshold: ${opts.stripeThreshold}` };
+  if (!Number.isFinite(opts.maxAvSkew) || opts.maxAvSkew <= 0) return { error: `Invalid --max-av-skew: ${opts.maxAvSkew}` };
   if (!opts.files.length) return { error: 'No MP4 file provided' };
   return opts;
 }
