@@ -187,10 +187,14 @@ export default {
     const photoFitH = pmPhoto && pmPhoto.w > 0 && pmPhoto.h > 0
       ? Math.min(photoMaxH, Math.max(Math.round(120 * unit), Math.round(region.w * (pmPhoto.h / pmPhoto.w))))
       : photoMaxH;
+    // Hug the actual aspect-fitted image width so square/portrait plates never show empty letterbox pillars.
+    const photoFitW = pmPhoto && pmPhoto.w > 0 && pmPhoto.h > 0
+      ? Math.min(region.w, Math.round(photoFitH * (pmPhoto.w / pmPhoto.h)))
+      : region.w;
     const photoBox = hasPhoto ? {
-      x: mx,
+      x: mx + Math.round((region.w - photoFitW) / 2),
       y: photoBandY + Math.round((photoMaxH - photoFitH) * 0.15),
-      w: region.w,
+      w: photoFitW,
       h: photoFitH,
     } : null;
     if (photoBox) {

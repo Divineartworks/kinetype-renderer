@@ -104,7 +104,8 @@ export default {
     const B = (n) => beat.t(n * bs);
     const S16 = (beat.spb * bs) / 4;
     const D = ctx.duration;
-    const grid = new K.Grid({ width: W, height: H, cols: 12, margin: Math.round((land ? 88 : 72) * unit), gutter: Math.round(16 * unit), baseline: 8 });
+    const ps = H >= W * 1.5 && ctx.rootRules?.phoneSafeArea === 'fail';
+    const grid = new K.Grid({ width: W, height: H, cols: 12, margin: ps ? Math.round(W * 0.115) : Math.round((land ? 88 : 72) * unit), gutter: Math.round(16 * unit), baseline: 8 });
     const M = grid.margin;
     const hair = Math.max(1, Math.round((brutal ? 5 : 2) * unit));
     const disp = (s, size, o = {}) => K.shape(fD, s, { size, tracking: tr.display, ...o });
@@ -114,7 +115,6 @@ export default {
     const hit = (t, l) => qa.hit(t, l);
 
     // ───────── zones ─────────
-    const ps = H >= W * 1.5 && ctx.rootRules?.phoneSafeArea === 'fail';
     const topRuleY = ps ? Math.round(H * 0.125) : M + Math.round(44 * unit);
     const botRuleY = ps ? Math.round(H * 0.815) : H - M - Math.round(44 * unit);
     const side = !vert; // landscape & square: numeral beside the text column
