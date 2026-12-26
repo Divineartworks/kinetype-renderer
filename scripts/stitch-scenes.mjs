@@ -49,10 +49,11 @@ function parseArgs(argv) {
     else if (a === '--crf') opts.crf = Number(argv[++i]);
     else if (a === '--preset') opts.preset = argv[++i];
     else if (a === '--no-gate') opts.gate = false;
+    else if (a === '--allow-missing-color') opts.allowMissingColor = true;
     else throw new Error(`Unknown flag: ${a}`);
   }
   if (!opts.out || !opts.clips.length) {
-    throw new Error('Usage: node scripts/stitch-scenes.mjs --out <out.mp4> --clip <a.mp4> [--clip <b.mp4> ...] [--transition slideleft] [--trans-dur 0.4] [--audio <mix.wav>] [--fade-out 0.35] [--fps 30] [--crf 18] [--preset medium] [--no-gate]');
+    throw new Error('Usage: node scripts/stitch-scenes.mjs --out <out.mp4> --clip <a.mp4> [--clip <b.mp4> ...] [--transition slideleft] [--trans-dur 0.4] [--audio <mix.wav>] [--fade-out 0.35] [--fps 30] [--crf 18] [--preset medium] [--allow-missing-color] [--no-gate]');
   }
   return opts;
 }
@@ -99,10 +100,13 @@ export async function stitchScenes(opts) {
   let audioLabel = null;
   if (hasAudio) {
     const aIdx = opts.clips.length;
-    const fadeDur = Math.min(Math.max(0, opts.fadeOut), totalDur * 0.5);
-    const fadeStart = Math.max(0, totalDur - fadeDur);
+    const reqFade = Math.min(Math.max(0, opts.fadeOut), totalDur * 0.5);
+    // Keep tailHold >= 110ms (when duration allows) so the final 100ms tail-silence gate passes, and
+    // widen effFadeDur to at least tailHold + 0.06s so rampStart strictly precedes rampEnd (zero hard-cut click).
     const tailHold = Math.min(0.18, totalDur * 0.15);
-    const rampEnd = Math.max(0, totalDur - tailHold);
+    const fadeDur = reqFade > 0 ? Math.min(totalDur * 0.5, Math.max(reqFade, tailHold + 0.06)) : 0;
+    const fadeStart = Math.max(0, totalDur - fadeDur);
+    const rampEnd = Math.max(fadeStart, totalDur - tailHold);
     const rampDur = Math.max(0.05, rampEnd - fadeStart);
     const af = [
       'aresample=48000',
@@ -146,7 +150,7 @@ export async function stitchScenes(opts) {
 
   let gate = null;
   if (opts.gate !== false) {
-    gate = await checkMasterMp4(opts.out, { noAudio: !hasAudio });
+    gate = await checkMasterMp4(opts.out, { noAudio: !hasAudio, allowMissingColor: Boolean(opts.allowMissingColor) });
   }
   return { out: opts.out, duration: Number(totalDur.toFixed(4)), width: targetW, height: targetH, gate };
 }
