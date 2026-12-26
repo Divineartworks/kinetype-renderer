@@ -172,7 +172,7 @@ export default {
       return out.length ? out : [''];
     };
     const longestWord = Math.max(1, ...rows.flatMap((r) => r.text.trim().split(/ +/).map((w) => w.length)));
-    const wrapCols = Math.max(longestWord, statusCols, Math.min(title.length, 10), 7);
+    const wrapCols = Math.max(longestWord, statusCols, Math.min(title.length, 14), 7);
     const cols = stacked ? Math.max(Math.min(textCols, wrapCols), statusCols, title.length) : Math.max(textCols + (hasStatus ? 1 + statusCols : 0), title.length);
     const gapR = 0.1, aspect = 1.42;
     const lines = []; // each line: {cells:[{target, color, then?}], kind}
