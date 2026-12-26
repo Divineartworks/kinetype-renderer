@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Sample-level audio QA gate (PCM 16-bit WAV): peak dBFS, RMS dBFS, clips, max |Δ²x| click spikes.
+// Sample-level audio QA gate (PCM 16-bit WAV): peak dBFS, RMS dBFS, clips, max |Δ²x| click spikes, DC offset, stereo phase correlation.
 import fs from 'node:fs';
 const args = process.argv.slice(2);
 const requireTail = args.includes('--require-tail');
@@ -34,14 +34,20 @@ for (const f of files) {
   }
   const nFrames = Math.floor(dataLen / (ch * 2));
   let peak = 0, sumSq = 0, clips = 0, maxD2 = 0, spikes = 0, maxCliffDb = 0, cliffs = 0, cliffAtS = null;
+  const chSum = new Float64Array(ch);
+  let sumL2 = 0, sumR2 = 0, sumLR = 0;
   const prev = new Float64Array(ch), prev2 = new Float64Array(ch);
   const winFrames = Math.max(1, Math.round(sr * 0.02));
   const winRms = [];
   let wSum = 0, wCnt = 0;
   for (let i = 0; i < nFrames; i++) {
     let fSq = 0;
+    let s0 = 0, s1 = 0;
     for (let c = 0; c < ch; c++) {
       const s = buf.readInt16LE(dataOff + (i * ch + c) * 2) / 32768;
+      if (c === 0) s0 = s;
+      else if (c === 1) s1 = s;
+      chSum[c] += s;
       const a = Math.abs(s);
       if (a > peak) peak = a;
       if (a >= 0.999) clips++;
@@ -53,6 +59,11 @@ for (const f of files) {
         if (d2 > 0.25) spikes++;
       }
       prev2[c] = prev[c]; prev[c] = s;
+    }
+    if (ch >= 2) {
+      sumL2 += s0 * s0;
+      sumR2 += s1 * s1;
+      sumLR += s0 * s1;
     }
     wSum += fSq / ch;
     wCnt++;
@@ -90,8 +101,19 @@ for (const f of files) {
   const nSamp = nFrames * ch;
   const peakDb = peak > 0 ? +(20 * Math.log10(peak)).toFixed(2) : -Infinity;
   const rmsDb = sumSq > 0 ? +(20 * Math.log10(Math.sqrt(sumSq / nSamp))).toFixed(2) : -Infinity;
+  let maxDc = 0;
+  for (let c = 0; c < ch; c++) {
+    const dc = Math.abs(chSum[c] / Math.max(1, nFrames));
+    if (dc > maxDc) maxDc = dc;
+  }
+  const dcOffset = +maxDc.toFixed(5);
+  const phaseCorr = (ch >= 2 && sumL2 > 0 && sumR2 > 0 && rmsDb > -40)
+    ? +(sumLR / Math.sqrt(sumL2 * sumR2)).toFixed(4)
+    : null;
+  const dcOk = dcOffset <= 0.01;
+  const phaseOk = phaseCorr === null || phaseCorr >= -0.25;
   const tailOk = !requireTail || tailDb <= -50;
-  const ok = clips === 0 && spikes === 0 && cliffs === 0 && peak <= 0.892 && tailOk;
+  const ok = clips === 0 && spikes === 0 && cliffs === 0 && peak <= 0.892 && dcOk && phaseOk && tailOk;
   if (!ok) bad++;
   console.log(JSON.stringify({
     file: f.split('/').slice(-2).join('/'),
@@ -100,6 +122,7 @@ for (const f of files) {
     peak: +peak.toFixed(4), peakDb, rmsDb, clips,
     max_d2: +maxD2.toFixed(4), spikes,
     maxCliffDb: +maxCliffDb.toFixed(2), cliffs, cliffAtS,
+    dcOffset, phaseCorr,
     tailDb, tailZeroMs
   }));
 }

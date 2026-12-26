@@ -4,39 +4,71 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
-const specPath = process.argv[2];
-const brandHint = (process.argv[3] || '').toLowerCase();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const KINETYPE_BIN = path.resolve(__dirname, '..', 'bin', 'kinetype.js');
+
+const argv = process.argv.slice(2);
+const bannedFonts = [];
+const positional = [];
+for (let i = 0; i < argv.length; i++) {
+  if (argv[i] === '--ban-font' && argv[i + 1]) {
+    bannedFonts.push(argv[++i]);
+  } else if (argv[i].startsWith('--ban-font=')) {
+    bannedFonts.push(argv[i].slice('--ban-font='.length));
+  } else {
+    positional.push(argv[i]);
+  }
+}
+
+const specPath = positional[0];
+const brandHint = (positional[1] || '').toLowerCase();
 if (!specPath || !fs.existsSync(specPath)) {
-  console.error('Usage: node scripts/check-brand-film.mjs <spec.json> [brand-or-domain]');
+  console.error('Usage: node scripts/check-brand-film.mjs <spec.json> [brand-or-domain] [--ban-font <name> ...]');
   process.exit(2);
 }
 
-const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
+const fullText = fs.readFileSync(specPath, 'utf8');
+const spec = JSON.parse(fullText);
 const rawText = JSON.stringify(spec.content || {}).toLowerCase();
 
 const failures = [];
 const warnings = [];
 
 // 1. Require explicit vertical phoneSafeArea: "fail" on upright specs
-const isVert = spec.format === 'vertical' || (spec.format?.height >= spec.format?.width * 1.5);
+const fmtW = Number(spec.format?.width ?? spec.size?.width ?? spec.width);
+const fmtH = Number(spec.format?.height ?? spec.size?.height ?? spec.height);
+const isVert =
+  spec.format === 'vertical' ||
+  (Number.isFinite(fmtW) && Number.isFinite(fmtH) && fmtW > 0 && fmtH >= fmtW * 1.5);
 if (isVert && spec.rules?.phoneSafeArea !== 'fail') {
   warnings.push('rules.phoneSafeArea is not set to "fail" (TikTok/Reels/Shorts edges may warn only)');
 }
 
-// 2. Honesty / health-claim / fake-proof guard
+// 1b. Optional banned-font guard (checks the entire spec JSON, case-insensitive)
+for (const fontName of bannedFonts) {
+  const esc = fontName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (new RegExp(`\\b${esc}\\b`, 'i').test(fullText)) {
+    failures.push(`Banned font hit: "${fontName}"`);
+  }
+}
+
+// 2. Honesty / health-claim / fake-proof guard (per-match negation window so one disclaimer cannot mask another claim)
 const banned = [
-  [/\b(cure|cures|curing|heal|heals|healing|treats|treatment\s+for|anxiety\s+relief|insomnia\s+cure)\b/i, 'medical/health claim'],
-  [/\b(guaranteed|promise[ds]?|100%\s+roi|risk[-\s]?free\s+income)\b/i, 'income guarantee'],
-  [/\b(trusted\s+by\s+\d+\s+clients|our\s+clients\s+love)\b/i, 'unverified client claim'],
+  [/\b(cure|cures|curing|heal|heals|healing|treats|treatment\s+for|anxiety\s+relief|insomnia\s+cure)\b/gi, 'medical/health claim'],
+  [/\b(guaranteed|promise[ds]?|100%\s+roi|risk[-\s]?free\s+income)\b/gi, 'income guarantee'],
+  [/\b(trusted\s+by\s+\d+\s+clients|our\s+clients\s+love)\b/gi, 'unverified client claim'],
 ];
 for (const [re, label] of banned) {
-  const m = rawText.match(re);
-  if (m) {
-    // Allow explicit negation disclaimer "not a treatment"
-    if (m[0].toLowerCase().includes('treatment') && /not\s+a\s+treatment/i.test(rawText)) continue;
-    if (m[0].toLowerCase().includes('promise') && /not\s+a\s+promise/i.test(rawText)) continue;
+  for (const m of rawText.matchAll(re)) {
+    const idx = m.index ?? 0;
+    const before = rawText.slice(Math.max(0, idx - 24), idx);
+    const word = m[0].toLowerCase();
+    // Allow local negation only immediately before that specific match (e.g., "not a treatment", "not a promise")
+    if ((word === 'treatment for' || word === 'promise') && /\bnot\s+a\s+$|\bno\s+$/.test(before)) continue;
     failures.push(`Claim guard hit (${label}): "${m[0]}"`);
+    break;
   }
 }
 
@@ -45,11 +77,11 @@ if (brandHint && !rawText.includes(brandHint)) {
   failures.push(`Swap-test risk: brand/domain "${brandHint}" never appears in spec.content`);
 }
 
-// 4. Validate via Kinetype CLI
+// 4. Validate via Kinetype CLI (resolved relative to this script so any cwd works)
 try {
-  execFileSync('node', ['bin/kinetype.js', 'validate', path.resolve(specPath)], { stdio: 'pipe' });
+  execFileSync(process.execPath, [KINETYPE_BIN, 'validate', path.resolve(specPath)], { stdio: 'pipe' });
 } catch (e) {
-  failures.push(`Schema validation failed: ${e.stderr?.toString() || e.message}`);
+  failures.push(`Schema validation failed: ${(e.stdout?.toString() || e.stderr?.toString() || e.message).trim()}`);
 }
 
 // 5. Inspect latest layout-qa.json if passed as env QA_FILE
