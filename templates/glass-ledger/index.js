@@ -139,9 +139,18 @@ export default {
     const artH = Math.round(hasPhoto ? fitArtH : (vert ? H * 0.048 : H * 0.08));
     const ribCount = vert ? 14 : 22;
 
-    // Kicker + Headline (with orphan balancing)
-    const kCap = Math.round((vert ? 24 : 18) * u);
-    const kRun = C.kicker ? K.shape(fM, C.kicker.toUpperCase(), { size: sz(fM, kCap), tracking: 120 }) : null;
+    // Kicker + Headline (with orphan balancing and colW clamp so kickers stay inside phone safe insets)
+    let kCap = Math.round((vert ? 24 : 18) * u);
+    let kTrack = 120;
+    let kRun = C.kicker ? K.shape(fM, C.kicker.toUpperCase(), { size: sz(fM, kCap), tracking: kTrack }) : null;
+    if (kRun && kRun.advance > colW) {
+      kTrack = 50;
+      kRun = K.shape(fM, C.kicker.toUpperCase(), { size: sz(fM, kCap), tracking: kTrack });
+      while (kCap > 16 * u && kRun.advance > colW) {
+        kCap = Math.max(16 * u, kCap - 1 * u);
+        kRun = K.shape(fM, C.kicker.toUpperCase(), { size: sz(fM, kCap), tracking: kTrack });
+      }
+    }
 
     const words = C.headline.trim().split(/\s+/);
     const swapTarget = (C.swap || '').trim().toLowerCase();
