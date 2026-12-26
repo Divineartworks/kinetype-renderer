@@ -98,7 +98,8 @@ export async function stills(spec, { specPath, specDir, out, at, samples, shutte
 }
 
 function ffmpegArgs({ W, H, fps, formats, crf, dir, name, audio, transparent, preset = 'slow' }) {
-  const args = ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', String(fps), '-i', 'pipe:0'];
+  const ffThreads = String(Math.max(1, parseInt(process.env.KINETYPE_FFMPEG_THREADS || '1', 10) || 1));
+  const args = ['-y', '-hide_banner', '-loglevel', 'error', '-threads', ffThreads, '-filter_threads', ffThreads, '-filter_complex_threads', ffThreads, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', String(fps), '-i', 'pipe:0'];
   if (audio) {
     if (audio.start) args.push('-ss', String(audio.start));
     args.push('-i', audio.path);
@@ -111,18 +112,18 @@ function ffmpegArgs({ W, H, fps, formats, crf, dir, name, audio, transparent, pr
       const file = path.join(dir, fileNameFor(name, f));
       args.push(...aud, '-vf', 'scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p',
         '-c:v', 'libx264', '-preset', preset, '-crf', String(crf), '-profile:v', 'high', '-tune', 'animation',
-        '-x264-params', 'aq-mode=3', ...tags, '-color_range', 'tv', '-movflags', '+faststart', file);
+        '-threads', ffThreads, '-x264-params', `aq-mode=3:threads=${ffThreads}:lookahead_threads=1`, ...tags, '-color_range', 'tv', '-movflags', '+faststart', file);
       outputs.push({ format: f, file });
     } else if (f === 'prores' || f === 'mov-alpha') {
       const file = path.join(dir, fileNameFor(name, f));
       args.push(...aud, '-vf', `scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=${transparent || f === 'mov-alpha' ? 'yuva444p10le' : 'yuv444p10le'}`,
-        '-c:v', 'prores_ks', '-profile:v', '4', '-vendor', 'apl0', ...tags, file);
+        '-threads', ffThreads, '-c:v', 'prores_ks', '-profile:v', '4', '-vendor', 'apl0', ...tags, file);
       outputs.push({ format: f, file });
     } else if (f === 'webm') {
       const file = path.join(dir, fileNameFor(name, f));
       args.push(...(audio ? ['-map', '0:v', '-map', '1:a', '-c:a', 'libopus', '-b:a', '192k', '-shortest'] : []),
         '-vf', `scale=out_color_matrix=bt709:out_range=tv,format=${transparent ? 'yuva420p' : 'yuv420p'}`,
-        '-c:v', 'libvpx-vp9', '-crf', String(Math.max(crf + 12, 20)), '-b:v', '0', '-row-mt', '1', '-deadline', 'good', '-cpu-used', '2', ...tags, file);
+        '-c:v', 'libvpx-vp9', '-crf', String(Math.max(crf + 12, 20)), '-b:v', '0', '-threads', ffThreads, '-row-mt', '0', '-deadline', 'good', '-cpu-used', '2', ...tags, file);
       outputs.push({ format: f, file });
     }
   }

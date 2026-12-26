@@ -114,8 +114,9 @@ export default {
     const hit = (t, l) => qa.hit(t, l);
 
     // ───────── zones ─────────
-    const topRuleY = M + Math.round(44 * unit);
-    const botRuleY = H - M - Math.round(44 * unit);
+    const ps = H >= W * 1.5 && ctx.rootRules?.phoneSafeArea === 'fail';
+    const topRuleY = ps ? Math.round(H * 0.125) : M + Math.round(44 * unit);
+    const botRuleY = ps ? Math.round(H * 0.815) : H - M - Math.round(44 * unit);
     const side = !vert; // landscape & square: numeral beside the text column
     let numSpan, txtCol, txtSpan;
     if (land) { numSpan = 4; txtCol = 5; txtSpan = 7; }

@@ -108,8 +108,9 @@ export default {
     const E8 = (beat.spb * bs) / 2;
     const D = ctx.duration;
     const mode = C.mode === 'quote' ? 'quote' : 'title';
-    const Mx = Math.round((land ? 150 : vert ? 84 : 96) * unit);
-    const My = Math.round((land ? 110 : vert ? 150 : 96) * unit);
+    const ps = H >= W * 1.5 && ctx.rootRules?.phoneSafeArea === 'fail';
+    const Mx = Math.round((land ? 150 : ps ? 132 : vert ? 84 : 96) * unit);
+    const My = Math.round((land ? 110 : ps ? 200 : vert ? 150 : 96) * unit);
     const IW = W - 2 * Mx;
     const hair = Math.max(1, Math.round(1.5 * unit));
     const capSize = (face, cap) => (cap * face.upm) / face.capHeight;
@@ -205,7 +206,7 @@ export default {
       const sLead = Math.round(sCap * 1.9);
       const by = C.byline ? mono(C.byline, 23 * unit) : null;
       // vertical: headline block sits in the lower-middle; byline on the bottom rule
-      const footRuleY = H - My - Math.round(40 * unit);
+      const footRuleY = H - (ps ? Math.round(H * 0.19) : My + Math.round(40 * unit));
       const byY = footRuleY + Math.round(16 * unit) + (by ? by.capPx : 0);
       const blockH = cap + (L.lines.length - 1) * lead + (sRuns.length ? Math.round(sCap + 70 * unit) + (sRuns.length - 1) * sLead : 0);
       const blockBottom = footRuleY - Math.round((land ? 90 : 110) * unit);
@@ -306,7 +307,8 @@ export default {
       const role = C.role ? mono(C.role, 23 * unit) : null;
       const attrGap = Math.round(84 * unit);
       const totalH = blockH + (attr ? attrGap + attr.capPx + (role ? 34 * unit : 0) : 0);
-      const top0 = Math.max(headRuleY + markRun.capPx * 0.6 + 60 * unit, Math.round((H - totalH) / 2 + 10 * unit));
+      const top0Raw = Math.max(headRuleY + markRun.capPx * 0.6 + (ps ? 20 : 60) * unit, Math.round((H - totalH) / 2 - (ps ? 68 : -10) * unit));
+      const top0 = ps ? Math.min(top0Raw, Math.round(H * 0.81 - totalH)) : top0Raw;
       const base0 = top0 + cap;
       const bases = L.lines.map((_, i) => base0 + i * lead);
       const markX = qX - markRun.inkRight - Math.round(cap * 0.18);

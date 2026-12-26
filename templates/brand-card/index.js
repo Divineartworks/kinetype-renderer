@@ -106,8 +106,9 @@ export default {
 
     // ───────── frame of the composition (computed once) ─────────
     const mx = Math.round(ctx.grid.margin * (land ? 1.25 : vert ? 1.05 : 1.1));
-    const topY = Math.round(vert ? H * 0.07 : ctx.grid.margin * 0.95);
-    const botY = H - Math.round(vert ? H * 0.06 : ctx.grid.margin * 0.9);
+    const ps = vert && ctx.rootRules?.phoneSafeArea === 'fail';
+    const topY = Math.round(vert ? H * (ps ? 0.105 : 0.07) : ctx.grid.margin * 0.95);
+    const botY = H - Math.round(vert ? H * (ps ? 0.17 : 0.06) : ctx.grid.margin * 0.9);
 
     // logo lockup (top-left; a cta without a product carries it in the block, larger)
     const logoId = night && C.logoNight ? C.logoNight : C.logo;
@@ -122,8 +123,18 @@ export default {
     const headTop = logo && !inBlockLogo ? topY + logo.h + Math.round(40 * unit) : topY;
 
     // footnote (R1): small print bottom-left inside the safe area, any mode
-    const fCap = Math.max(16 * unit, Math.round(Math.min(W, H) * 0.0148));
-    const foot = C.footnote ? K.shape(fT, C.footnote, { size: sz(fT, fCap), tracking: 0 }) : null;
+    // When phoneSafeArea === 'fail' on vertical, bump to ~22px (clamped to right-edge margin) for mobile feed legibility.
+    const maxFootW = W - mx - (ps ? Math.round(W * 0.125) : mx);
+    let fCap = ps
+      ? Math.max(22 * unit, Math.round(Math.min(W, H) * 0.0205))
+      : Math.max(16 * unit, Math.round(Math.min(W, H) * 0.0148));
+    let foot = C.footnote ? K.shape(fT, C.footnote, { size: sz(fT, fCap), tracking: 0 }) : null;
+    if (ps && foot && foot.advance > maxFootW) {
+      while (fCap > 16 * unit && foot.advance > maxFootW) {
+        fCap = Math.max(16 * unit, fCap - 1 * unit);
+        foot = K.shape(fT, C.footnote, { size: sz(fT, fCap), tracking: 0 });
+      }
+    }
     const footBase = botY;
     const bottom = foot ? footBase - fCap - Math.round(44 * unit) : botY;
 
@@ -164,7 +175,7 @@ export default {
       const tw = win.w * s, th = win.h * s;
       const urlRun = kind === 'browser' && C.product.urlLabel ? K.shape(fT, C.product.urlLabel, { size: 13.5, tracking: 0, kerning: 'metric' }) : null;
       tile = { id: C.product.capture, idx, kind, cr, win, s, dsf, x: tx, y: ty, w: tw, h: th, urlRun, vx: tx - win.x * s, vy: ty - win.y * s };
-    } else region = { x: mx, y: headTop, w: W - 2 * mx, h: bottom - headTop };
+    } else region = { x: mx, y: headTop, w: W - mx - (ps ? Math.round(W * 0.125) : mx), h: bottom - headTop };
     const maxW = region.w;
     // optical centre of the text block: a touch above the region's middle
     const centreY = Math.round(region.y + region.h * (tile ? 0.5 : 0.47));
@@ -488,7 +499,7 @@ export default {
       const lines = fit.runs.map((r, i) => ({ ...place(r, rx, hy + cap + i * pitch), wm: wordMap(r) }));
       const by = hy + cap + (fit.runs.length - 1) * pitch + gH;
       const uBase = beside ? by + bH / 2 + uCap / 2 : by + bH + urlDrop - uCap * 0.5;
-      const uX = (beside ? rx + bW + 44 * unit : rx) + dotR * 2 + 16 * unit;
+      const uX = beside ? rx + bW + 44 * unit + dotR * 2 + 16 * unit : rx;
       const nW = lines.reduce((a, l) => a + l.wm.n, 0);
       const tH = 0.35, wStep = 0.085, tB = tH + nW * wStep + 0.3, tU = tB + 0.3;
       M = {
@@ -525,7 +536,7 @@ export default {
           }
           if (url) {
             const pu = sp(t, tU * k, SOFT);
-            dot(g, uX - 16 * unit - dotR, uBase - uCap / 2, dotR, P.accent, K.clamp(pu * 1.3));
+            if (beside) dot(g, uX - 16 * unit - dotR, uBase - uCap / 2, dotR, P.accent, K.clamp(pu * 1.3));
             fadeUp(g, url, uX, uBase, pu, 8 * unit, SUB);
           }
         },

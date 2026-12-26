@@ -5,7 +5,7 @@
 // place. Cells walk a fixed drum; rows ripple left→right and land on beats.
 import * as K from '../../src/kit/index.js';
 
-const DRUM = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:-/&!?\'#@+%';
+const DRUM = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:-/&!?\'#@+%$';
 const STYLES = ['terminal', 'arcade-led', 'museum'];
 const STYLE_PALETTE = {
   terminal: {},
@@ -133,12 +133,15 @@ export default {
     const C = ctx.spec.content?.rows ? ctx.spec.content : ctx.content;
     const fCell = fonts.get('cell'), fLab = fonts.get('label');
     const unit = Math.min(W, H) / 1080;
+    const vertical = ctx.aspect === 'vertical' || H > W * 1.15;
+    const ps = H >= W * 1.5 && ctx.rootRules?.phoneSafeArea === 'fail';
     const M = Math.round(Math.min(W, H) * 0.074);
-    const IW = W - 2 * M, IH = H - 2 * M;
-    const cx = W / 2, cy = H / 2;
+    const pT = ps ? Math.round(H * 0.105) : M, pB = ps ? Math.round(H * 0.16) : M;
+    const pL = ps ? Math.round(W * 0.07) : M, pR = ps ? Math.round(W * 0.125) : M;
+    const IW = W - pL - pR, IH = H - pT - pB;
+    const cx = pL + IW / 2, cy = pT + IH / 2;
     const q = (t) => K.frameQuant(t, fps);
     const fd = params.flip;
-    const vertical = ctx.aspect === 'vertical' || H > W * 1.15;
 
     const clean = (s) => [...String(s || '').toUpperCase()].map((c) => (DRUM.includes(c) ? c : ' ')).join('');
     const bad = [...(C.rows || [])].flatMap((r) => [...String(r.text + (r.status || '')).toUpperCase()]).filter((c) => !DRUM.includes(c));
@@ -192,7 +195,7 @@ export default {
       }
     });
     const nL = lines.length;
-    const labelH = C.columns ? 46 * unit : 0;
+    const labelH = C.columns ? (ps ? 58 : 46) * unit : 0;
     const titleGap = title ? 0.55 : 0; // extra gap (in cell heights) under the title row
     const statusPairGap = stacked ? 0.12 : 0.22;
     let cellW = IW / (cols + gapR * (cols - 1));
@@ -302,7 +305,7 @@ export default {
       [C.columns.main || '', bx, 'l'],
       [!stacked && hasStatus ? C.columns.status || '' : '', colX(textCols + 1), 'l'],
     ] : [];
-    if (C.columns) qa.text('column-labels', { box: { x0: bx, y0: lines[title ? 1 : 0].y - labelH, x1: bx + boardW, y1: lines[title ? 1 : 0].y }, size: 16 * unit * 0.7, fg: museum ? '#6B665C' : '#8C8C8C', bg: P.bg, decorative: true });
+    if (C.columns) qa.text('column-labels', { box: { x0: bx, y0: lines[title ? 1 : 0].y - labelH, x1: bx + boardW, y1: lines[title ? 1 : 0].y }, size: (ps ? 26 : 16) * unit * 0.7, fg: museum ? (ps ? '#475569' : '#6B665C') : (ps ? '#B8C0CC' : '#8C8C8C'), bg: P.bg, decorative: true });
 
     const pushZ = new K.Track(1).ease(0, duration, params.push, K.sineInOut);
     const colOf = (tok) => P[tok] ?? P.ink;
@@ -446,8 +449,8 @@ export default {
       const yL = lines[title ? 1 : 0].y - 16 * unit;
       for (const [s, x] of colLabels) {
         if (!s) continue;
-        const run = K.shape(fLab, s.toUpperCase(), { size: 16 * unit, tracking: 60, kerning: 'metric' });
-        K.drawRun(g, run, x, yL, { fill: museum ? '#6B665C' : '#8C8C8C', alpha: a });
+        const run = K.shape(fLab, s.toUpperCase(), { size: (ps ? 26 : 16) * unit, tracking: 60, kerning: 'metric' });
+        K.drawRun(g, run, x, yL, { fill: museum ? (ps ? '#475569' : '#6B665C') : (ps ? '#B8C0CC' : '#8C8C8C'), alpha: a });
       }
       // hairline under the title row
       if (title) K.bar(g, bx, lines[0].y + cellH + cellH * titleGap * 0.5, boardW * K.expoOut(K.clamp((t - beat.t(1)) / 0.6)), Math.max(1, 2 * unit), museum ? '#B9B1A1' : '#3A3A3A');

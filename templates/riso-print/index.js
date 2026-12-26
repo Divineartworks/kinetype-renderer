@@ -115,8 +115,13 @@ export default {
     const B = (n) => beat.t(n * bs);
     const D = ctx.duration;
     const S = Math.min(W, H), unit = S / 1080;
+    const ps = H >= W * 1.5 && ctx.rootRules?.phoneSafeArea === 'fail';
     const M = Math.round(S * 0.07);
-    const IW = W - 2 * M;
+    const MTop = ps ? Math.round(H * 0.105) : M;
+    const MBot = ps ? Math.round(H * 0.165) : M;
+    const ML = ps ? Math.round(W * 0.07) : M;
+    const MR = ps ? Math.round(W * 0.125) : M;
+    const IW = W - ML - MR;
     const fD = fonts.get('display'), fS = fonts.get('stamp'), fM = fonts.get('mono');
     const q = (t) => K.frameQuant(t, fps);
     // derived overprint ramp (registered so palette QA knows the press's colours)
@@ -142,7 +147,7 @@ export default {
     const heroCap = S * (vertical ? 0.22 : landscape ? 0.21 : 0.24);
     const labSize = 23 * unit;
     const heroRun0 = K.shape(fD, heroWord0, { size: Math.min(K.fitSize(fD, heroWord0, IW, { tracking: -20 }), (heroCap / fD.capHeight) * fD.upm), tracking: -20 });
-    const heroTop = K.snap(H - M - labSize * 2.2 - S * 0.015, 2) - heroRun0.capPx;
+    const heroTop = K.snap(H - MBot - labSize * 2.2 - S * 0.015, 2) - heroRun0.capPx;
     const stampW = IW * (landscape ? 0.46 : vertical ? 0.9 : bot ? 0.52 : 0.6);
     // x of a run for the style's alignment (flush-left / flush-right / centred)
     const ax = (r, w) => (align === 'right' ? W - M - (w ?? r.inkRight) : align === 'center' ? W / 2 - (w != null ? w / 2 : (r.inkLeft + r.inkRight) / 2) : M - (w != null ? 0 : r.inkLeft));
@@ -163,7 +168,7 @@ export default {
       if (need <= heroTop || vertical) break;
       capMax *= 0.92;
     }
-    const sBases = K.stackInk(sRuns, { top: M + S * 0.02, gap: sGap, grid: 4 });
+    const sBases = K.stackInk(sRuns, { top: MTop + S * 0.01, gap: sGap, grid: 4 });
     const sIn = sRuns.map((_, i) => B(SEC.stamps + i));
     const twin = sRuns.map((_, i) => {
       const r = K.rng(seed, 'twin', i);
@@ -211,7 +216,7 @@ export default {
     const heroRun = heroRun0;
     const labels = (C.labels || []).map((l) => l.toUpperCase());
     const labRuns = labels.map((l) => K.shape(fM, l, { size: labSize, tracking: 60, kerning: 'metric' }));
-    const labBase = H - M;
+    const labBase = H - MBot;
     const heroBase = K.snap(labBase - labSize * 2.2 - S * 0.015, 2);
     const heroX = cx(heroRun);
     function cx(run) { return W / 2 - (run.inkLeft + run.inkRight) / 2; }
@@ -221,14 +226,14 @@ export default {
     qa.hit(B(SEC.hero), 'hero prints');
     const tLabels = B(SEC.labels);
     if (labels.length) qa.hit(tLabels, 'labels');
-    const labX = labRuns.map((r, i) => (labRuns.length === 1 ? ax(r, r.advance) : M + ((IW - r.advance) * i) / (labRuns.length - 1)));
+    const labX = labRuns.map((r, i) => (labRuns.length === 1 ? ax(r, r.advance) : ML + ((IW - r.advance) * i) / (labRuns.length - 1)));
     labRuns.forEach((r, i) => qa.text('label-' + i, { box: K.runBox(r, labX[i], labBase), size: r.capPx, fg: P.over, bg: P.bg }));
 
     // issue badge
     const issue = C.issue ? String(C.issue) : '';
     const bR = S * 0.085;
     // the badge sits in the corner the type does not use
-    const badge = { x: gig ? M + bR * 1.1 : W - M - bR * 1.1, y: M + bR * 1.1, r: bR };
+    const badge = { x: gig ? ML + bR * 1.1 : W - MR - bR * 1.1, y: MTop + bR * 1.1, r: bR };
     const bNum = issue ? K.shape(fS, issue, { size: ((badge.r * 0.7) / fS.capHeight) * fS.upm, tracking: 0 }) : null;
     const bNo = K.shape(fM, 'NO.', { size: 22 * unit, tracking: 80, kerning: 'metric' });
     const tBadge = B(SEC.badge);
