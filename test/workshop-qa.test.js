@@ -89,6 +89,29 @@ test("make-bed-wav.mjs writes clean 48kHz stereo WAV (synth + --music stem) that
   assert.equal(wrapRes.status, "PASS");
   assert.equal(wrapRes.cliffs, 0);
 
+  // Peak-boundary continuity: a smooth hot stem touching maxPeakDb must NOT trigger a tanh step spike
+  const hotWav = path.join(tmp, "hot.wav");
+  const hbuf = Buffer.alloc(44 + 48000 * 2 * 4);
+  hbuf.write("RIFF", 0); hbuf.writeUInt32LE(36 + 48000 * 2 * 4, 4); hbuf.write("WAVE", 8);
+  hbuf.write("fmt ", 12); hbuf.writeUInt32LE(16, 16); hbuf.writeUInt16LE(1, 20); hbuf.writeUInt16LE(2, 22);
+  hbuf.writeUInt32LE(48000, 24); hbuf.writeUInt32LE(48000 * 4, 28); hbuf.writeUInt16LE(4, 32); hbuf.writeUInt16LE(16, 34);
+  hbuf.write("data", 36); hbuf.writeUInt32LE(48000 * 2 * 4, 40);
+  for (let i = 0; i < 96000; i++) {
+    const burst = Math.exp(-Math.pow((i - 48000) / 1800, 2));
+    const env = 0.18 + 0.80 * burst;
+    const v = Math.round(Math.sin((2 * Math.PI * 220 * i) / 48000) * env * 32767);
+    hbuf.writeInt16LE(v, 44 + i * 4); hbuf.writeInt16LE(v, 44 + i * 4 + 2);
+  }
+  fs.writeFileSync(hotWav, hbuf);
+  const hotCfg = path.join(tmp, "hot.json");
+  const hotOut = path.join(tmp, "hot-out.wav");
+  fs.writeFileSync(hotCfg, JSON.stringify({ dur: 2.0, bpm: 84, softBoost: 1.9, maxPeakDb: -1.9, targetRmsDb: -12.0, cues: [] }));
+  execFileSync("node", ["scripts/make-bed-wav.mjs", "--spec", hotCfg, "--music", hotWav, "--out", hotOut]);
+  const hotRes = JSON.parse(execFileSync("node", ["scripts/check-audio.mjs", hotOut], { encoding: "utf8" }));
+  assert.equal(hotRes.status, "PASS", "hot boundary peak must stay smooth: " + JSON.stringify(hotRes));
+  assert.equal(hotRes.spikes, 0);
+  assert.equal(hotRes.clips, 0);
+
   // Planted mid-track dropout cliff must FAIL check-audio.mjs
   const cliffWav = path.join(tmp, "cliff.wav");
   const cbuf = fs.readFileSync(wrapWav);

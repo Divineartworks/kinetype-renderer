@@ -245,6 +245,15 @@ if (softBoost > 1.001) {
   }
 }
 
+function softLimit(x, ceiling) {
+  const ax = Math.abs(x);
+  const knee = 0.85 * ceiling;
+  if (ax <= knee) return x;
+  const span = ceiling - knee;
+  const y = knee + span * Math.tanh((ax - knee) / span);
+  return x < 0 ? -y : y;
+}
+
 // Normalize to mobile-audible RMS target with safe peak ceiling + soft tanh limiter (0 clips, 0 clicks)
 const targetRmsDb = cfg.targetRmsDb != null ? Number(cfg.targetRmsDb) : -16.5;
 const maxPeakDb = cfg.maxPeakDb != null ? Number(cfg.maxPeakDb) : -1.5;
@@ -261,8 +270,8 @@ if (N > 0 && sumSq > 0 && Number.isFinite(targetRmsDb)) {
   const gain = Math.min(wantRms / rms, peak > 0 ? maxPeak / peak : 1, 24);
   for (let i = 0; i < N; i++) {
     const l = L[i] * gain, r = R[i] * gain;
-    L[i] = Math.abs(l) > maxPeak ? Math.tanh(l / maxPeak) * maxPeak : l;
-    R[i] = Math.abs(r) > maxPeak ? Math.tanh(r / maxPeak) * maxPeak : r;
+    L[i] = softLimit(l, maxPeak);
+    R[i] = softLimit(r, maxPeak);
   }
 }
 
