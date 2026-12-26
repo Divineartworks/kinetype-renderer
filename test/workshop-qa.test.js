@@ -53,12 +53,12 @@ test("check-brand-film.mjs accepts valid brand spec and negation, rejects bad cl
   assert.throws(() => execFileSync("node", ["scripts/check-brand-film.mjs", badClaim, "studio.example"], { stdio: "pipe" }));
 });
 
-test("make-bed-wav.mjs writes clean 48kHz stereo WAV that passes check-audio.mjs", () => {
+test("make-bed-wav.mjs writes clean 48kHz stereo WAV (synth + --music stem) that passes check-audio.mjs", () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "kt-audio-"));
   const cfg = path.join(tmp, "cues.json");
   const wav = path.join(tmp, "bed.wav");
   fs.writeFileSync(cfg, JSON.stringify({
-    dur: 2.0, bpm: 96, rootHz: 146.83, bedGain: 0.02, cutoffHz: 3400,
+    dur: 2.5, bpm: 100, rootHz: 220, mode: "minor", bedGain: 0.09,
     cues: [{ t: 0.1, sound: "tap", seed: 1, gain: 0.2 }, { t: 0.8, sound: "whoosh-cut", seed: 2, gain: 0.3, opts: { dur: 0.25 } }],
   }));
   execFileSync("node", ["scripts/make-bed-wav.mjs", "--spec", cfg, "--out", wav]);
@@ -70,6 +70,15 @@ test("make-bed-wav.mjs writes clean 48kHz stereo WAV that passes check-audio.mjs
   assert.equal(res.spikes, 0);
   assert.ok(res.rmsDb >= -24 && res.rmsDb <= -10, `expected mobile-audible RMS (-24..-10 dBFS), got ${res.rmsDb}`);
   assert.ok(res.peakDb <= -1.0, `expected safe peak ceiling <= -1.0 dBFS, got ${res.peakDb}`);
+
+  const mixedWav = path.join(tmp, "mixed.wav");
+  execFileSync("node", ["scripts/make-bed-wav.mjs", "--spec", cfg, "--music", wav, "--out", mixedWav]);
+  const mixRes = JSON.parse(execFileSync("node", ["scripts/check-audio.mjs", mixedWav], { encoding: "utf8" }));
+  assert.equal(mixRes.status, "PASS");
+  assert.equal(mixRes.clips, 0);
+  assert.equal(mixRes.spikes, 0);
+  assert.ok(mixRes.rmsDb >= -24 && mixRes.rmsDb <= -10, `expected mobile-audible mixed RMS (-24..-10 dBFS), got ${mixRes.rmsDb}`);
+  assert.ok(mixRes.peakDb <= -1.0, `expected safe mixed peak ceiling <= -1.0 dBFS, got ${mixRes.peakDb}`);
 
   // Planted clipped WAV must FAIL check-audio.mjs
   const badWav = path.join(tmp, "clip.wav");

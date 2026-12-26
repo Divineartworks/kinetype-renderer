@@ -240,59 +240,29 @@ export default {
           g.fillRect(sp.x, sp.y, sp.s, sp.s);
         }
 
-        // 2. Architectural fluted glass ribs + subtle caustic drift
-        const drift = Math.sin(t * 0.65) * 6 * u;
-        const pArt = K.clamp(0.45 + 0.55 * K.springStep(t, 1.8, 0.96), 0, 1);
+        // 2. Uniform architectural fluted glass ribs (pure subtle texture, never reads as a second chart)
+        const pArt = K.clamp(0.55 + 0.45 * K.springStep(t, 1.8, 0.96), 0, 1);
         const sillH = Math.round(14 * u);
         const sillY = artTop + artH - sillH;
-
-        // Soft cast caustic shadows under glass fins onto stone sill
-        const fin1X = padL + Math.round(colW * 0.64) + drift * 0.6;
-        const fin2X = padL + Math.round(colW * 0.80) - drift * 0.5;
-        g.save();
-        g.fillStyle = P.accent;
-        g.globalAlpha = 0.16 * pArt;
-        g.fillRect(fin1X - 18 * u, sillY - 12 * u, 68 * u, sillH + 20 * u);
-        g.fillStyle = P.accent2;
-        g.globalAlpha = 0.14 * pArt;
-        g.fillRect(fin2X - 14 * u, sillY - 10 * u, 54 * u, sillH + 18 * u);
-        g.restore();
 
         // Fluted frosted glass vertical ribs
         const ribW = colW / ribCount;
         for (let i = 0; i < ribCount; i++) {
           const rx = padL + i * ribW;
-          const phase = K.clamp(0.5 + 0.5 * Math.sin(t * 0.8 + i * 0.45), 0, 1);
+          const phase = K.clamp(0.5 + 0.5 * Math.sin(t * 0.9 + i * 0.42), 0, 1);
           const grad = g.createLinearGradient(rx, artTop, rx + ribW, artTop);
           if (isLight) {
-            grad.addColorStop(0, `rgba(255,255,255,${(0.65 + 0.2 * phase).toFixed(3)})`);
-            grad.addColorStop(0.48, `rgba(203,213,225,${(0.28 + 0.12 * phase).toFixed(3)})`);
+            grad.addColorStop(0, `rgba(255,255,255,${((0.62 + 0.22 * phase) * pArt).toFixed(3)})`);
+            grad.addColorStop(0.48, `rgba(203,213,225,${((0.26 + 0.14 * phase) * pArt).toFixed(3)})`);
             grad.addColorStop(1, 'rgba(15,23,42,0.08)');
           } else {
-            grad.addColorStop(0, `rgba(255,255,255,${(0.14 + 0.08 * phase).toFixed(3)})`);
+            grad.addColorStop(0, `rgba(255,255,255,${((0.14 + 0.09 * phase) * pArt).toFixed(3)})`);
             grad.addColorStop(0.5, 'rgba(255,255,255,0.03)');
             grad.addColorStop(1, 'rgba(0,0,0,0.28)');
           }
           g.fillStyle = grad;
           g.fillRect(rx, artTop, ribW - 1.5 * u, artH - sillH);
         }
-
-        // Soft translucent architectural glass mullions (subtle tint, never reads as a second chart)
-        const f1W = Math.round(28 * u);
-        const f2W = Math.round(22 * u);
-        g.save();
-        g.globalAlpha = 0.28 * pArt;
-        g.fillStyle = P.accent;
-        g.fillRect(fin1X, artTop, f1W, artH - sillH);
-        g.globalAlpha = 0.22 * pArt;
-        g.fillStyle = P.accent2;
-        g.fillRect(fin2X, artTop, f2W, artH - sillH);
-        // Thin specular edge on each glass fin
-        g.globalAlpha = 0.35 * pArt;
-        g.fillStyle = 'rgba(255,255,255,0.65)';
-        g.fillRect(fin1X + 2 * u, artTop, 3 * u, artH - sillH);
-        g.fillRect(fin2X + 2 * u, artTop, 2.5 * u, artH - sillH);
-        g.restore();
 
         // Dark architectural mullion + horizontal limestone sill
         g.fillStyle = P.ink;

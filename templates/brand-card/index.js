@@ -550,7 +550,7 @@ export default {
     if (logo) { qa.hit(0.1 * k, 'logo'); settle('logo', 0.1 * k, SOFT, logo.box); }
     const tTile = 0.25 * k;
     if (tile) { qa.hit(tTile, 'product'); settle('product', tTile, TILE, { x: tile.x, y: tile.y, w: tile.w, h: tile.h }); kf.push(tTile + 0.35); }
-    const tFoot = Math.min(0, D * 0.45); // the demo/pilot label is on screen from the first frame (film polish lane 3)
+    const tFoot = 0.25 * k; // enter cleanly with the card rather than flashing over the dip transition
     if (foot) {
       const fb = place(foot, mx, footBase);
       regText('footnote', { box: K.runBox(fb.run, fb.x, fb.base), size: fCap, fg: SUB, bg: GROUND });

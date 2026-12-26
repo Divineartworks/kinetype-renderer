@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// Pure-Node 48 kHz 16-bit stereo warm felt harmonic bed + Kinetype SFX cue writer.
-// Zero ffmpeg threads, zero stock samples, zero dead air on holding cards.
-// Usage: node scripts/make-bed-wav.mjs --spec cues.json --out out.wav
-// cues.json: { dur: 15, bpm: 96, rootHz: 146.83, fifthHz: 220, octaveHz: 293.66, cutoffHz: 3400, bedGain: 0.022, cues: [{ t, sound, seed, gain, pan, opts }] }
+// Pure-Node 48 kHz 16-bit stereo musical bed + Kinetype SFX cue writer.
+// Zero ffmpeg threads, zero dead air. Supports EITHER:
+//   --music <48kHz-16bit-stereo.wav> : mix a real cleared music stem with Kinetype SFX cues
+//   (no --music)                     : warm 4-bar chord progression + felt-key arpeggio + optional soft pulse
+// Usage: node scripts/make-bed-wav.mjs --spec cues.json --out out.wav [--music stem.wav]
 import fs from 'node:fs';
 import path from 'node:path';
 import { SOUNDS, SR } from '../src/audio/sfx/synth.js';
@@ -11,47 +12,189 @@ const args = process.argv.slice(2);
 const arg = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const specPath = arg('--spec');
 const outPath = arg('--out');
+const musicPath = arg('--music', null);
 if (!specPath || !outPath) {
-  console.error('Usage: node scripts/make-bed-wav.mjs --spec cues.json --out out.wav');
+  console.error('Usage: node scripts/make-bed-wav.mjs --spec cues.json --out out.wav [--music stem.wav]');
   process.exit(2);
 }
+
 const cfg = JSON.parse(fs.readFileSync(specPath, 'utf8'));
 const DUR = Number(cfg.dur ?? 15);
 const BPM = Number(cfg.bpm ?? 96);
 const N = Math.round(DUR * SR);
 const L = new Float32Array(N), R = new Float32Array(N);
 
-const f1 = Number(cfg.rootHz ?? 146.83);
-const f2 = Number(cfg.fifthHz ?? f1 * 1.4983);
-const f3 = Number(cfg.octaveHz ?? f1 * 2);
-const bg = Number(cfg.bedGain ?? 0.090);
-const targetRmsDb = cfg.targetRmsDb != null ? Number(cfg.targetRmsDb) : -17.5;
-const maxPeakDb = cfg.maxPeakDb != null ? Number(cfg.maxPeakDb) : -1.5;
-const breathHz = BPM / 60 / Number(cfg.breathBeats ?? 2);
+function readWav48Stereo(file) {
+  const b = fs.readFileSync(file);
+  if (b.toString('ascii', 0, 4) !== 'RIFF' || b.toString('ascii', 8, 12) !== 'WAVE') {
+    throw new Error(`Not a RIFF/WAVE file: ${file}`);
+  }
+  let off = 12, fmt = null, dataOff = -1, dataLen = 0;
+  while (off + 8 <= b.length) {
+    const id = b.toString('ascii', off, off + 4);
+    const sz = b.readUInt32LE(off + 4);
+    const body = off + 8;
+    if (id === 'fmt ') {
+      fmt = {
+        audioFormat: b.readUInt16LE(body),
+        channels: b.readUInt16LE(body + 2),
+        sampleRate: b.readUInt32LE(body + 4),
+        bitsPerSample: b.readUInt16LE(body + 14),
+      };
+    } else if (id === 'data') {
+      dataOff = body;
+      dataLen = Math.min(sz, b.length - body);
+    }
+    off = body + sz + (sz % 2);
+  }
+  if (!fmt || dataOff < 0) throw new Error(`Missing fmt/data chunk in WAV: ${file}`);
+  if (fmt.audioFormat !== 1 || fmt.bitsPerSample !== 16 || fmt.sampleRate !== SR || (fmt.channels !== 1 && fmt.channels !== 2)) {
+    throw new Error(`Expected 48kHz 16-bit PCM mono/stereo WAV, got ${JSON.stringify(fmt)}`);
+  }
+  const frameBytes = fmt.channels * 2;
+  const frames = Math.floor(dataLen / frameBytes);
+  const ml = new Float32Array(frames), mr = new Float32Array(frames);
+  for (let i = 0; i < frames; i++) {
+    const p = dataOff + i * frameBytes;
+    const lv = b.readInt16LE(p) / 32768;
+    const rv = fmt.channels === 2 ? b.readInt16LE(p + 2) / 32768 : lv;
+    ml[i] = lv;
+    mr[i] = rv;
+  }
+  return { ml, mr, frames };
+}
 
-if (bg > 0) {
+// Deterministic tiny PRNG for soft brushed shaker pulse
+let rng = (Number(cfg.seed ?? 1337) >>> 0) || 1;
+const rand = () => { rng ^= rng << 13; rng ^= rng >>> 17; rng ^= rng << 5; return ((rng >>> 0) / 4294967296) * 2 - 1; };
+
+const stemFile = musicPath || cfg.music || null;
+const fadeInS = Number(cfg.fadeIn ?? 0.45);
+const fadeOutS = Number(cfg.fadeOut ?? 0.75);
+
+if (stemFile) {
+  const { ml, mr, frames } = readWav48Stereo(path.resolve(stemFile));
+  if (frames === 0) throw new Error(`Empty WAV stem: ${stemFile}`);
+  const stemGain = Number(cfg.musicGain ?? 1.0);
+  const startOff = Math.round(Number(cfg.musicOffset ?? 0) * SR) % frames;
   for (let i = 0; i < N; i++) {
     const t = i / SR;
-    const env = Math.min(1, t / 0.45) * Math.min(1, Math.max(0, (DUR - t) / 0.75));
-    const pulse = 0.70 + 0.30 * Math.sin(2 * Math.PI * breathHz * t - Math.PI / 2);
-    const bed = (
-      Math.sin(2 * Math.PI * f1 * t) * bg +
-      Math.sin(2 * Math.PI * f2 * t + 0.35) * (bg * 0.64) +
-      Math.sin(2 * Math.PI * f3 * t + 0.9) * (bg * 0.32 * pulse)
-    ) * env;
-    const stereo = Math.sin(2 * Math.PI * 0.16 * t) * (bg * 0.14) * env;
-    L[i] += bed + stereo;
-    R[i] += bed - stereo;
+    const env = Math.min(1, t / Math.max(0.01, fadeInS)) * Math.min(1, Math.max(0, (DUR - t) / Math.max(0.01, fadeOutS)));
+    const idx = (startOff + i) % frames;
+    L[i] += ml[idx] * stemGain * env;
+    R[i] += mr[idx] * stemGain * env;
+  }
+} else {
+  const root = Number(cfg.rootHz ?? 220.0);
+  const mode = cfg.mode === 'major' ? 'major' : 'minor';
+  const sem = (n) => root * Math.pow(2, n / 12);
+  // Warm 4-bar progressions shifted cleanly into phone-speaker-audible range (200-1000 Hz)
+  const defaultChords = mode === 'major'
+    ? [
+        [sem(0), sem(4), sem(7), sem(11)],   // Imaj7
+        [sem(-3), sem(0), sem(4), sem(7)],   // vi7
+        [sem(5), sem(9), sem(12), sem(16)],  // IVmaj7
+        [sem(7), sem(11), sem(14), sem(17)], // V7
+      ]
+    : [
+        [sem(0), sem(3), sem(7), sem(10)],   // i7
+        [sem(-4), sem(0), sem(3), sem(7)],   // bVImaj7
+        [sem(-2), sem(2), sem(5), sem(9)],   // bVII6/9
+        [sem(-5), sem(-1), sem(2), sem(5)],  // v7
+      ];
+  const chords = Array.isArray(cfg.chords) && cfg.chords.length > 0 ? cfg.chords : defaultChords;
+  const bg = Number(cfg.bedGain ?? 0.090);
+  const beatS = 60 / BPM;
+  const barS = beatS * 4;
+  const arpStepS = beatS / Number(cfg.arpSubdiv ?? 2); // eighth-note felt pluck pulse
+  const pluckGain = Number(cfg.pluckGain ?? bg * 1.15);
+  const pulseAmt = Number(cfg.pulse ?? bg * 0.28);
+
+  if (bg > 0) {
+    // 1. Warm Rhodes-like harmonic chord pad (evolves every bar; zero static single-freq hum)
+    for (let i = 0; i < N; i++) {
+      const t = i / SR;
+      const masterEnv = Math.min(1, t / Math.max(0.01, fadeInS)) * Math.min(1, Math.max(0, (DUR - t) / Math.max(0.01, fadeOutS)));
+      const ci = Math.floor(t / barS) % chords.length;
+      const barPos = (t % barS) / barS;
+      // Smooth per-bar crossfade/swell so chord changes breathe cleanly with zero clicks
+      const chordEnv = Math.min(1, barPos / 0.08) * Math.min(1, (1 - barPos) / 0.12);
+      const ch = chords[ci];
+      let padL = 0, padR = 0;
+      for (let v = 0; v < ch.length; v++) {
+        const f = Number(ch[v]);
+        const ph = v * 0.7;
+        const w = v === 0 ? 0.42 : v === 1 ? 0.28 : v === 2 ? 0.24 : 0.14;
+        const tone = (Math.sin(2 * Math.PI * f * t + ph) + 0.22 * Math.sin(2 * Math.PI * f * 2 * t + ph) + 0.07 * Math.sin(2 * Math.PI * f * 3 * t)) * w;
+        const pan = ((v / Math.max(1, ch.length - 1)) * 2 - 1) * 0.35;
+        padL += tone * (1 - pan * 0.5);
+        padR += tone * (1 + pan * 0.5);
+      }
+      L[i] += padL * bg * chordEnv * masterEnv;
+      R[i] += padR * bg * chordEnv * masterEnv;
+    }
+
+    // 2. Soft felt-key / marimba melodic arpeggio synced to BPM (mid-range presence on phones)
+    const arpOrder = [0, 2, 1, 3, 2, 1, 3, 0];
+    const totalSteps = Math.floor(DUR / arpStepS);
+    const noteLen = Math.round(arpStepS * 2.2 * SR);
+    for (let s = 0; s < totalSteps; s++) {
+      const t0 = s * arpStepS;
+      const ci = Math.floor(t0 / barS) % chords.length;
+      const ch = chords[ci];
+      const deg = arpOrder[s % arpOrder.length] % ch.length;
+      const oct = (s % 4 === 3) ? 2 : 1;
+      const freq = Number(ch[deg]) * oct;
+      const vel = (s % 4 === 0 ? 1.0 : s % 2 === 0 ? 0.72 : 0.48) * (0.9 + 0.1 * Math.sin(s * 1.7));
+      const pan = Math.sin(s * 1.1) * 0.35;
+      const lg = Math.cos((pan + 1) * Math.PI / 4) * Math.SQRT2;
+      const rg = Math.sin((pan + 1) * Math.PI / 4) * Math.SQRT2;
+      const i0 = Math.round(t0 * SR);
+      for (let k = 0; k < noteLen; k++) {
+        const j = i0 + k;
+        if (j >= N) break;
+        const dt = k / SR;
+        const atk = Math.min(1, dt / 0.009);
+        const dec = Math.exp(-dt * (oct === 2 ? 7.5 : 4.8));
+        const val = (Math.sin(2 * Math.PI * freq * dt) + 0.18 * Math.sin(2 * Math.PI * freq * 2 * dt) * Math.exp(-dt * 12)) * atk * dec * pluckGain * vel;
+        L[j] += val * lg;
+        R[j] += val * rg;
+      }
+    }
+
+    // 3. Soft brushed quarter-note rhythmic pulse on beats 2 & 4 (light editorial momentum)
+    if (pulseAmt > 0) {
+      const totalBeats = Math.floor(DUR / beatS);
+      const hitLen = Math.round(0.055 * SR);
+      for (let b = 0; b < totalBeats; b++) {
+        if (b % 2 !== 1) continue;
+        const i0 = Math.round(b * beatS * SR);
+        let lp = 0;
+        for (let k = 0; k < hitLen; k++) {
+          const j = i0 + k;
+          if (j >= N) break;
+          const dt = k / SR;
+          const env = Math.min(1, dt / 0.004) * Math.exp(-dt * 65);
+          const n = rand();
+          lp += 0.25 * (n - lp);
+          const s = (n - lp) * env * pulseAmt * 0.45;
+          L[j] += s * 0.9;
+          R[j] += s * 1.1;
+        }
+      }
+    }
   }
 }
 
+// Mix beat-matched Kinetype SFX cues on top
+const sfxScale = Number(cfg.sfxGain ?? (stemFile ? 0.55 : 1.0));
 for (const c of cfg.cues || []) {
   const def = SOUNDS[c.sound];
   if (!def) throw new Error(`Unknown Kinetype sound: ${c.sound}`);
   const buf = def.gen(c.seed ?? 1, c.opts ?? {});
   const pan = Math.max(-1, Math.min(1, Number(c.pan ?? 0)));
   const th = (pan + 1) * Math.PI / 4;
-  const g = def.gain * Number(c.gain ?? 0.3);
+  const g = def.gain * Number(c.gain ?? 0.3) * sfxScale;
   const i0 = Math.round(Number(c.t) * SR);
   for (let i = 0; i < buf.length; i++) {
     const j = i0 + i;
@@ -61,15 +204,20 @@ for (const c of cfg.cues || []) {
   }
 }
 
-const fc = Number(cfg.cutoffHz ?? 3400);
-const alpha = 1 - Math.exp(-2 * Math.PI * fc / SR);
-let yL = 0, yR = 0;
-for (let i = 0; i < N; i++) {
-  yL += alpha * (L[i] - yL); L[i] = yL;
-  yR += alpha * (R[i] - yR); R[i] = yR;
+// Gentle 1-pole low-pass (skipped on pre-mastered music stems so highs stay crisp)
+const fc = Number(cfg.cutoffHz ?? (stemFile ? 18000 : 4200));
+if (!stemFile || cfg.cutoffHz != null) {
+  const alpha = 1 - Math.exp(-2 * Math.PI * fc / SR);
+  let yL = 0, yR = 0;
+  for (let i = 0; i < N; i++) {
+    yL += alpha * (L[i] - yL); L[i] = yL;
+    yR += alpha * (R[i] - yR); R[i] = yR;
+  }
 }
 
-// Normalize to mobile-audible RMS target with peak ceiling + soft tanh limiter (0 clips, 0 clicks).
+// Normalize to mobile-audible RMS target with safe peak ceiling + soft tanh limiter (0 clips, 0 clicks)
+const targetRmsDb = cfg.targetRmsDb != null ? Number(cfg.targetRmsDb) : -16.5;
+const maxPeakDb = cfg.maxPeakDb != null ? Number(cfg.maxPeakDb) : -1.5;
 let sumSq = 0, peak = 0;
 for (let i = 0; i < N; i++) {
   sumSq += L[i] * L[i] + R[i] * R[i];
@@ -88,6 +236,18 @@ if (N > 0 && sumSq > 0 && Number.isFinite(targetRmsDb)) {
   }
 }
 
+// Ensure clean fade-in/out on final normalized mix (prevents stem-edge pops)
+const edgeIn = Math.round(0.02 * SR), edgeOut = Math.round(0.08 * SR);
+for (let i = 0; i < Math.min(edgeIn, N); i++) {
+  const g = i / edgeIn;
+  L[i] *= g; R[i] *= g;
+}
+for (let i = 0; i < Math.min(edgeOut, N); i++) {
+  const g = i / edgeOut;
+  const idx = N - 1 - i;
+  L[idx] *= g; R[idx] *= g;
+}
+
 fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
 const hdr = Buffer.alloc(44);
 hdr.write('RIFF', 0); hdr.writeUInt32LE(36 + N * 4, 4); hdr.write('WAVE', 8);
@@ -101,4 +261,4 @@ for (let i = 0; i < N; i++) {
   pcm.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(R[i] * 32767))), i * 4 + 2);
 }
 fs.writeFileSync(outPath, Buffer.concat([hdr, pcm]));
-console.log(`BED WAV OK: ${outPath} (${DUR}s, ${BPM} BPM, fc=${fc}Hz)`);
+console.log(`BED WAV OK: ${outPath} (${DUR}s, ${stemFile ? 'stem=' + path.basename(stemFile) : BPM + ' BPM 4-bar chord+arp'})`);
