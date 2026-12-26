@@ -130,3 +130,86 @@ test('check-master-mp4 refuses A/V duration skew', async () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('stitch-scenes handles short fadeOut (0.12s) without hard-cut click', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-mg-shortfade-'));
+  try {
+    const { clipA, clipB, wav } = makeFixture(dir);
+    const out = path.join(dir, 'shortfade.mp4');
+    const res = await stitchScenes({
+      clips: [clipA, clipB],
+      out,
+      audio: wav,
+      transition: 'fade',
+      transDur: 0.3,
+      fadeOut: 0.12,
+      fps: 10,
+      crf: 20,
+      preset: 'ultrafast',
+      gate: true,
+    });
+    assert.equal(res.gate.status, 'PASS', JSON.stringify(res.gate));
+    assert.equal(res.gate.checks.audio.spikes, 0, JSON.stringify(res.gate.checks.audio));
+    assert.ok(res.gate.checks.audio.tailDb <= -50, JSON.stringify(res.gate.checks.audio));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('stitch-scenes stitches 3 mismatched-resolution clips cleanly to clip-0 geometry', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-mg-3clip-'));
+  try {
+    const c1 = path.join(dir, 'c1.mp4');
+    const c2 = path.join(dir, 'c2.mp4');
+    const c3 = path.join(dir, 'c3.mp4');
+    const out = path.join(dir, 'three.mp4');
+    ff(['-f', 'lavfi', '-i', 'color=c=#141820:s=160x90:r=10:d=0.9', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', c1]);
+    ff(['-f', 'lavfi', '-i', 'color=c=#d6cbb8:s=90x160:r=10:d=0.9', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', c2]);
+    ff(['-f', 'lavfi', '-i', 'color=c=#2a3a35:s=120x120:r=10:d=0.9', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', c3]);
+    const res = await stitchScenes({
+      clips: [c1, c2, c3],
+      out,
+      transition: 'slideleft',
+      transDur: 0.3,
+      fps: 10,
+      crf: 20,
+      preset: 'ultrafast',
+      gate: true,
+    });
+    assert.equal(res.width, 160);
+    assert.equal(res.height, 90);
+    assert.ok(Math.abs(res.duration - 2.1) < 0.08, `expected ~2.1s got ${res.duration}`);
+    assert.equal(res.gate.status, 'PASS', JSON.stringify(res.gate));
+    assert.ok(res.gate.checks.chromaStripe.maxEdgeGreenExcess < 8, JSON.stringify(res.gate.checks.chromaStripe));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('check-master-mp4 refuses inverted-stereo mono-canceling audio', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-mg-phase-'));
+  try {
+    const clip = path.join(dir, 'v.mp4');
+    const wav = path.join(dir, 'inv.wav');
+    const out = path.join(dir, 'inv.mp4');
+    ff(['-f', 'lavfi', '-i', 'color=c=#181818:s=160x90:r=10:d=1.2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', clip]);
+    const sr = 48000, frames = Math.round(sr * 1.2);
+    const b = Buffer.alloc(44 + frames * 4);
+    b.write('RIFF', 0); b.writeUInt32LE(36 + frames * 4, 4); b.write('WAVE', 8);
+    b.write('fmt ', 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22);
+    b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 4, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34);
+    b.write('data', 36); b.writeUInt32LE(frames * 4, 40);
+    for (let i = 0; i < frames; i++) {
+      const s = Math.sin((2 * Math.PI * 220 * i) / sr) * 0.22;
+      b.writeInt16LE(Math.round(s * 32767), 44 + i * 4);
+      b.writeInt16LE(Math.round(-s * 32767), 44 + i * 4 + 2);
+    }
+    fs.writeFileSync(wav, b);
+    const res = await stitchScenes({ clips: [clip], out, audio: wav, fadeOut: 0.35, fps: 10, crf: 20, preset: 'ultrafast', gate: true });
+    assert.equal(res.gate.status, 'FAIL', JSON.stringify(res.gate));
+    assert.ok(res.gate.failures.includes('audio_qa'), JSON.stringify(res.gate));
+    assert.ok(res.gate.checks.audio.phaseCorr < -0.9, JSON.stringify(res.gate.checks.audio));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
