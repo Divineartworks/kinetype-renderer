@@ -55,6 +55,11 @@ function parseArgs(argv) {
   if (!opts.out || !opts.clips.length) {
     throw new Error('Usage: node scripts/stitch-scenes.mjs --out <out.mp4> --clip <a.mp4> [--clip <b.mp4> ...] [--transition slideleft] [--trans-dur 0.4] [--audio <mix.wav>] [--fade-out 0.35] [--fps 30] [--crf 18] [--preset medium] [--allow-missing-color] [--no-gate]');
   }
+  if (!Number.isFinite(opts.transDur) || opts.transDur < 0) throw new Error(`Invalid --trans-dur: ${opts.transDur}`);
+  if (!Number.isFinite(opts.fadeOut) || opts.fadeOut < 0) throw new Error(`Invalid --fade-out: ${opts.fadeOut}`);
+  if (!Number.isFinite(opts.fps) || opts.fps <= 0 || opts.fps > 240) throw new Error(`Invalid --fps: ${opts.fps}`);
+  if (!Number.isFinite(opts.crf) || opts.crf < 0 || opts.crf > 51) throw new Error(`Invalid --crf: ${opts.crf}`);
+  if (!/^[a-z0-9_]+$/i.test(String(opts.transition))) throw new Error(`Invalid --transition: ${opts.transition}`);
   return opts;
 }
 
@@ -62,6 +67,9 @@ export async function stitchScenes(opts) {
   const metas = opts.clips.map(probeClip);
   const targetW = metas[0].width - (metas[0].width % 2);
   const targetH = metas[0].height - (metas[0].height % 2);
+  if (!Number.isFinite(targetW) || !Number.isFinite(targetH) || targetW < 2 || targetH < 2) {
+    throw new Error(`Invalid video dimensions in ${opts.clips[0]}: ${metas[0].width}x${metas[0].height}`);
+  }
 
   for (let i = 0; i < metas.length; i++) {
     if (opts.clips.length > 1 && metas[i].duration <= opts.transDur) {
@@ -107,7 +115,7 @@ export async function stitchScenes(opts) {
     const fadeDur = reqFade > 0 ? Math.min(totalDur * 0.5, Math.max(reqFade, tailHold + 0.06)) : 0;
     const fadeStart = Math.max(0, totalDur - fadeDur);
     const rampEnd = Math.max(fadeStart, totalDur - tailHold);
-    const rampDur = Math.max(0.05, rampEnd - fadeStart);
+    const rampDur = Math.max(0.001, rampEnd - fadeStart);
     const af = [
       'aresample=48000',
       'aformat=channel_layouts=stereo',

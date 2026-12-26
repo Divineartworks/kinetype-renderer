@@ -213,3 +213,28 @@ test('check-master-mp4 refuses inverted-stereo mono-canceling audio', async () =
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('stitch-scenes rejects invalid numeric/transition CLI flags and handles short clips', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const badFlags = [
+    ['--out', '/tmp/x.mp4', '--clip', '/tmp/a.mp4', '--trans-dur', 'NaN'],
+    ['--out', '/tmp/x.mp4', '--clip', '/tmp/a.mp4', '--trans-dur', '-0.5'],
+    ['--out', '/tmp/x.mp4', '--clip', '/tmp/a.mp4', '--fade-out', '-1'],
+    ['--out', '/tmp/x.mp4', '--clip', '/tmp/a.mp4', '--fps', '0'],
+    ['--out', '/tmp/x.mp4', '--clip', '/tmp/a.mp4', '--crf', '99'],
+    ['--out', '/tmp/x.mp4', '--clip', '/tmp/a.mp4', '--transition', 'fade;evil'],
+  ];
+  for (const args of badFlags) {
+    assert.throws(() => execFileSync('node', ['scripts/stitch-scenes.mjs', ...args], { stdio: 'pipe' }), `expected fail for ${args.join(' ')}`);
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-mg-short-'));
+  const clip = path.join(dir, 's.mp4');
+  const wav = path.join(dir, 's.wav');
+  const out = path.join(dir, 'out.mp4');
+  ff(['-f', 'lavfi', '-i', 'color=c=#181818:s=160x90:r=20:d=0.15', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', clip]);
+  ff(['-f', 'lavfi', '-i', 'sine=frequency=440:duration=0.15', '-ar', '48000', '-ac', '2', wav]);
+  const res = await stitchScenes({ clips: [clip], out, audio: wav, fadeOut: 0.35, fps: 20, crf: 20, preset: 'ultrafast', gate: false });
+  assert.ok(fs.existsSync(out) && fs.statSync(out).size > 0, JSON.stringify(res));
+  assert.equal(res.width, 160);
+  assert.equal(res.height, 90);
+});
