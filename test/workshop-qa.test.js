@@ -27,6 +27,20 @@ test("split-flap DRUM includes currency and procurement symbols", () => {
   }
 });
 
+test("split-flap supports configurable titleBeat and firstRowGap for snappy openings", async () => {
+  const t = await loadTemplate("split-flap");
+  const spec = {
+    ...t.example,
+    template: "split-flap",
+    params: { ...(t.example.params || {}), titleBeat: 0.5, firstRowGap: 0.5 },
+  };
+  const errs = await validate(spec);
+  assert.deepEqual(errs, [], `titleBeat/firstRowGap rejected: ${errs.join("; ")}`);
+  const src = fs.readFileSync("templates/split-flap/index.js", "utf8");
+  assert.match(src, /const tb = params\.titleBeat \?\? 2;/);
+  assert.match(src, /const firstRow = title \? tb \+ \(params\.firstRowGap \?\? 1\) : tb;/);
+});
+
 test("check-brand-film.mjs accepts valid brand spec and negation, rejects bad claim or missing brand", () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "kt-preflight-"));
   const good = path.join(tmp, "good.json");

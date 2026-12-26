@@ -44,6 +44,8 @@ export default {
     ripple: 0.5, // column ripple, in flaps
     push: 1.03, // slow camera push over the whole piece
     rowBeats: 1, // beats between row landings
+    titleBeat: 2, // beat at which the title row lands (lower = less blank grid lead-in)
+    firstRowGap: 1, // beats between title landing and row 1 landing
   },
   schema: {
     content: {
@@ -94,6 +96,8 @@ export default {
         ripple: { type: 'number', minimum: 0, maximum: 3 },
         push: { type: 'number', minimum: 1, maximum: 1.2 },
         rowBeats: { type: 'number', minimum: 0.25, maximum: 8 },
+        titleBeat: { type: 'number', minimum: 0, maximum: 8, description: 'Beat at which the title row lands (default 2).' },
+        firstRowGap: { type: 'number', minimum: 0.25, maximum: 4, description: 'Beats between title landing and row 1 landing (default 1).' },
       },
     },
   },
@@ -239,8 +243,9 @@ export default {
     const maxInk = cellW * 0.78;
 
     // ── schedule: each cell is a list of contiguous flaps {t0, from, to}
-    const tTitle = beat.t(2);
-    const firstRow = title ? 3 : 2;
+    const tb = params.titleBeat ?? 2;
+    const tTitle = beat.t(tb);
+    const firstRow = title ? tb + (params.firstRowGap ?? 1) : tb;
     const rb = params.rowBeats;
     const rowLand = (i) => beat.t(firstRow + i * rb);
     const drumIdx = (c) => Math.max(0, DRUM.indexOf(c));
