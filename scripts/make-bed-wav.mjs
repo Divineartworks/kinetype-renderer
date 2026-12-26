@@ -24,7 +24,9 @@ const L = new Float32Array(N), R = new Float32Array(N);
 const f1 = Number(cfg.rootHz ?? 146.83);
 const f2 = Number(cfg.fifthHz ?? f1 * 1.4983);
 const f3 = Number(cfg.octaveHz ?? f1 * 2);
-const bg = Number(cfg.bedGain ?? 0.020);
+const bg = Number(cfg.bedGain ?? 0.090);
+const targetRmsDb = cfg.targetRmsDb != null ? Number(cfg.targetRmsDb) : -17.5;
+const maxPeakDb = cfg.maxPeakDb != null ? Number(cfg.maxPeakDb) : -1.5;
 const breathHz = BPM / 60 / Number(cfg.breathBeats ?? 2);
 
 if (bg > 0) {
@@ -65,6 +67,25 @@ let yL = 0, yR = 0;
 for (let i = 0; i < N; i++) {
   yL += alpha * (L[i] - yL); L[i] = yL;
   yR += alpha * (R[i] - yR); R[i] = yR;
+}
+
+// Normalize to mobile-audible RMS target with peak ceiling + soft tanh limiter (0 clips, 0 clicks).
+let sumSq = 0, peak = 0;
+for (let i = 0; i < N; i++) {
+  sumSq += L[i] * L[i] + R[i] * R[i];
+  const a = Math.max(Math.abs(L[i]), Math.abs(R[i]));
+  if (a > peak) peak = a;
+}
+if (N > 0 && sumSq > 0 && Number.isFinite(targetRmsDb)) {
+  const rms = Math.sqrt(sumSq / (2 * N));
+  const wantRms = Math.pow(10, targetRmsDb / 20);
+  const maxPeak = Math.pow(10, maxPeakDb / 20);
+  const gain = Math.min(wantRms / rms, peak > 0 ? maxPeak / peak : 1, 24);
+  for (let i = 0; i < N; i++) {
+    const l = L[i] * gain, r = R[i] * gain;
+    L[i] = Math.abs(l) > maxPeak ? Math.tanh(l / maxPeak) * maxPeak : l;
+    R[i] = Math.abs(r) > maxPeak ? Math.tanh(r / maxPeak) * maxPeak : r;
+  }
 }
 
 fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });

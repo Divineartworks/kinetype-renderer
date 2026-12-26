@@ -277,18 +277,19 @@ export default {
           g.fillRect(rx, artTop, ribW - 1.5 * u, artH - sillH);
         }
 
-        // Accent & secondary colored translucent glass fins rising slightly
+        // Soft translucent architectural glass mullions (subtle tint, never reads as a second chart)
         const f1W = Math.round(28 * u);
         const f2W = Math.round(22 * u);
         g.save();
-        g.globalAlpha = 0.82 * pArt;
+        g.globalAlpha = 0.28 * pArt;
         g.fillStyle = P.accent;
-        g.fillRect(fin1X, artTop + Math.round(12 * u * (1 - pArt)), f1W, artH - sillH - Math.round(12 * u * (1 - pArt)));
-        g.globalAlpha = 0.78 * pArt;
+        g.fillRect(fin1X, artTop, f1W, artH - sillH);
+        g.globalAlpha = 0.22 * pArt;
         g.fillStyle = P.accent2;
-        g.fillRect(fin2X, artTop + Math.round(22 * u * (1 - pArt)), f2W, artH - sillH - Math.round(22 * u * (1 - pArt)));
-        // Thin specular edge on each fin
-        g.fillStyle = 'rgba(255,255,255,0.45)';
+        g.fillRect(fin2X, artTop, f2W, artH - sillH);
+        // Thin specular edge on each glass fin
+        g.globalAlpha = 0.35 * pArt;
+        g.fillStyle = 'rgba(255,255,255,0.65)';
         g.fillRect(fin1X + 2 * u, artTop, 3 * u, artH - sillH);
         g.fillRect(fin2X + 2 * u, artTop, 2.5 * u, artH - sillH);
         g.restore();

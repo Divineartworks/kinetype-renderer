@@ -68,6 +68,8 @@ test("make-bed-wav.mjs writes clean 48kHz stereo WAV that passes check-audio.mjs
   assert.equal(res.ch, 2);
   assert.equal(res.clips, 0);
   assert.equal(res.spikes, 0);
+  assert.ok(res.rmsDb >= -24 && res.rmsDb <= -10, `expected mobile-audible RMS (-24..-10 dBFS), got ${res.rmsDb}`);
+  assert.ok(res.peakDb <= -1.0, `expected safe peak ceiling <= -1.0 dBFS, got ${res.peakDb}`);
 
   // Planted clipped WAV must FAIL check-audio.mjs
   const badWav = path.join(tmp, "clip.wav");
