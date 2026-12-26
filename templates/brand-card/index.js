@@ -179,18 +179,19 @@ export default {
       tile = { id: C.product.capture, idx, kind, cr, win, s, dsf, x: tx, y: ty, w: tw, h: th, urlRun, vx: tx - win.x * s, vy: ty - win.y * s };
     } else region = { x: mx, y: headTop, w: W - mx - (ps ? Math.round(W * 0.125) : mx), h: bottom - headTop };
     const hasPhoto = !tile && vert && Boolean(C.photo && ctx.media?.src?.[C.photo]);
+    const safeHeadTop = ps && hasPhoto ? Math.max(headTop, Math.round(H * 0.105)) : headTop;
     const photoBox = hasPhoto ? {
       x: mx,
-      y: Math.round(headTop + (bottom - headTop) * 0.45),
+      y: Math.round(safeHeadTop + (bottom - safeHeadTop) * 0.49),
       w: region.w,
-      h: Math.round((bottom - headTop) * 0.49),
+      h: Math.round((bottom - safeHeadTop) * 0.45),
     } : null;
     if (photoBox) {
-      region = { ...region, h: photoBox.y - headTop - Math.round(44 * unit) };
+      region = { ...region, y: safeHeadTop, h: photoBox.y - safeHeadTop - Math.round(44 * unit) };
     }
     const maxW = region.w;
     // optical centre of the text block: a touch above the region's middle
-    const centreY = Math.round(region.y + region.h * (tile ? 0.5 : hasPhoto ? 0.44 : 0.47));
+    const centreY = Math.round(region.y + region.h * (tile ? 0.5 : hasPhoto ? 0.48 : 0.47));
     const rx = region.x;
 
     // ───────── type helpers ─────────
@@ -683,7 +684,7 @@ export default {
               g.translate(photoBox.x + photoBox.w / 2, photoBox.y + dy + photoBox.h / 2);
               g.scale(sc, sc);
               g.translate(-(photoBox.x + photoBox.w / 2), -(photoBox.y + dy + photoBox.h / 2));
-              drawFit(g, bmp, { x: photoBox.x, y: photoBox.y + dy, w: photoBox.w, h: photoBox.h }, 'cover', 0.5, 0.14);
+              drawFit(g, bmp, { x: photoBox.x, y: photoBox.y + dy, w: photoBox.w, h: photoBox.h }, 'contain', 0.5, 0.5);
               g.restore();
               g.save();
               g.globalAlpha = K.clamp(p * 1.4);

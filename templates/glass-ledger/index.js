@@ -263,7 +263,7 @@ export default {
           g.translate(padL + colW / 2, artTop + winH / 2);
           g.scale(sc, sc);
           g.translate(-(padL + colW / 2), -(artTop + winH / 2));
-          drawFit(g, bmp, { x: padL, y: artTop, w: colW, h: winH }, 'cover', 0.5, 0.22);
+          drawFit(g, bmp, { x: padL, y: artTop, w: colW, h: winH }, 'contain', 0.5, 0.5);
           g.restore();
           g.save();
           g.strokeStyle = isLight ? 'rgba(15,23,42,0.14)' : 'rgba(255,255,255,0.16)';
