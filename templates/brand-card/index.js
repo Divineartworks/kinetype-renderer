@@ -8,6 +8,7 @@
 // brand night ground (params.ground).
 import * as K from '../../src/kit/index.js';
 import * as X from '../../src/kit/x-ui.js';
+import { drawFit } from '../../src/kit/media.js';
 
 const MODES = ['hook', 'benefit', 'stat', 'cta'];
 const DEFAULT_DURATION = { hook: 3.4, benefit: 4.6, stat: 4.2, cta: 4.4 };
@@ -54,6 +55,7 @@ export default {
         footnote: { type: 'string', maxLength: 60, description: 'small print, bottom-left (claims)' },
         cta: { type: 'string', maxLength: 24, description: 'button label' },
         url: { type: 'string', maxLength: 40 },
+        photo: { type: 'string', description: 'Optional spec.media image id framed cleanly on vertical CTA cards' },
         product: {
           type: 'object', additionalProperties: false, required: ['capture'],
           description: 'a still of the real product: {capture: media id, at: mark/step/s, frame?, crop? {x,y,w,h} CSS px}',
@@ -176,9 +178,19 @@ export default {
       const urlRun = kind === 'browser' && C.product.urlLabel ? K.shape(fT, C.product.urlLabel, { size: 13.5, tracking: 0, kerning: 'metric' }) : null;
       tile = { id: C.product.capture, idx, kind, cr, win, s, dsf, x: tx, y: ty, w: tw, h: th, urlRun, vx: tx - win.x * s, vy: ty - win.y * s };
     } else region = { x: mx, y: headTop, w: W - mx - (ps ? Math.round(W * 0.125) : mx), h: bottom - headTop };
+    const hasPhoto = !tile && vert && Boolean(C.photo && ctx.media?.src?.[C.photo]);
+    const photoBox = hasPhoto ? {
+      x: mx,
+      y: Math.round(headTop + (bottom - headTop) * 0.45),
+      w: region.w,
+      h: Math.round((bottom - headTop) * 0.49),
+    } : null;
+    if (photoBox) {
+      region = { ...region, h: photoBox.y - headTop - Math.round(44 * unit) };
+    }
     const maxW = region.w;
     // optical centre of the text block: a touch above the region's middle
-    const centreY = Math.round(region.y + region.h * (tile ? 0.5 : 0.47));
+    const centreY = Math.round(region.y + region.h * (tile ? 0.5 : hasPhoto ? 0.44 : 0.47));
     const rx = region.x;
 
     // ───────── type helpers ─────────
@@ -626,6 +638,7 @@ export default {
         const r = [];
         if (logo) r.push({ x: logo.box.x - 2, y: logo.box.y - 14 * unit, w: logo.box.w + 4, h: logo.box.h + 16 * unit });
         if (tile) { const v = tileView(); const gw = v.w * drift; r.push({ x: v.x - 2 - gw, y: v.y - 2 - gw, w: v.w + 4 + 2 * gw, h: v.h + 52 * unit + 2 * gw }); }
+        if (photoBox) r.push({ x: photoBox.x - 2, y: photoBox.y - 2, w: photoBox.w + 4, h: photoBox.h + 4 });
         return r;
       },
       post(g, t) {
@@ -644,6 +657,45 @@ export default {
           g.fillRect(0, 0, W, H);
         }
         if (tile) drawTile(g, t);
+        if (photoBox && ctx.media) {
+          const bmp = ctx.media.frame(C.photo, t);
+          if (bmp) {
+            const p = sp(t, 0.35 * k, TILE);
+            if (p > 0) {
+              const rad = Math.round(22 * unit);
+              const dy = (1 - p) * 32 * unit;
+              const sc = 1 + 0.018 * driftU(t);
+              g.save();
+              g.globalAlpha = K.clamp(p * 1.4);
+              g.shadowColor = night ? 'rgba(0,0,0,0.45)' : 'rgba(15,23,42,0.18)';
+              g.shadowBlur = 32 * unit;
+              g.shadowOffsetY = 12 * unit;
+              g.fillStyle = night ? '#0e1116' : '#ffffff';
+              g.beginPath();
+              g.roundRect(photoBox.x, photoBox.y + dy, photoBox.w, photoBox.h, rad);
+              g.fill();
+              g.restore();
+              g.save();
+              g.globalAlpha = K.clamp(p * 1.4);
+              g.beginPath();
+              g.roundRect(photoBox.x, photoBox.y + dy, photoBox.w, photoBox.h, rad);
+              g.clip();
+              g.translate(photoBox.x + photoBox.w / 2, photoBox.y + dy + photoBox.h / 2);
+              g.scale(sc, sc);
+              g.translate(-(photoBox.x + photoBox.w / 2), -(photoBox.y + dy + photoBox.h / 2));
+              drawFit(g, bmp, { x: photoBox.x, y: photoBox.y + dy, w: photoBox.w, h: photoBox.h }, 'cover', 0.5, 0.14);
+              g.restore();
+              g.save();
+              g.globalAlpha = K.clamp(p * 1.4);
+              g.strokeStyle = night ? 'rgba(255,255,255,0.18)' : 'rgba(15,23,42,0.14)';
+              g.lineWidth = Math.max(1.5, 2 * unit);
+              g.beginPath();
+              g.roundRect(photoBox.x, photoBox.y + dy, photoBox.w, photoBox.h, rad);
+              g.stroke();
+              g.restore();
+            }
+          }
+        }
         if (logo) {
           const p = sp(t, 0.1 * k, SOFT);
           if (p > 0) {

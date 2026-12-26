@@ -235,6 +235,16 @@ if (!stemFile || cfg.cutoffHz != null) {
   }
 }
 
+// Optional gentle soft-knee boost before RMS normalization (lifts quiet acoustic stems cleanly without harsh clipping)
+const softBoost = Number(cfg.softBoost ?? 1.0);
+if (softBoost > 1.001) {
+  const norm = Math.tanh(softBoost);
+  for (let i = 0; i < N; i++) {
+    L[i] = Math.tanh(L[i] * softBoost) / norm;
+    R[i] = Math.tanh(R[i] * softBoost) / norm;
+  }
+}
+
 // Normalize to mobile-audible RMS target with safe peak ceiling + soft tanh limiter (0 clips, 0 clicks)
 const targetRmsDb = cfg.targetRmsDb != null ? Number(cfg.targetRmsDb) : -16.5;
 const maxPeakDb = cfg.maxPeakDb != null ? Number(cfg.maxPeakDb) : -1.5;

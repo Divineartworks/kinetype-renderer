@@ -2,6 +2,7 @@
 // Supports both light limestone + cobalt/teal glass fins and dark graphite + anodized bars.
 // Pure deterministic draw(g, t). Frame 0 opens strong. Vertical phone-safe aware.
 import * as K from '../../src/kit/index.js';
+import { drawFit } from '../../src/kit/media.js';
 
 export default {
   id: 'glass-ledger',
@@ -64,6 +65,7 @@ export default {
           },
         },
         footer: { type: 'string', maxLength: 56 },
+        photo: { type: 'string', description: 'Optional spec.media id shown inside the top architectural showcase window' },
       },
     },
     params: {
@@ -124,9 +126,10 @@ export default {
       a: (params.grain ?? 0.025) * (0.4 + r() * 1.1),
     }));
 
-    // Architectural fluted glass ribs panel (purely visual — never obscures text)
+    // Architectural showcase frame: real photo/UI plate when provided, else sleek crown (never an empty box)
+    const hasPhoto = Boolean(C.photo && ctx.media?.src?.[C.photo]);
     const artTop = topSafe;
-    const artH = Math.round(vert ? H * 0.175 : H * 0.24);
+    const artH = Math.round(hasPhoto ? (vert ? H * 0.22 : H * 0.28) : (vert ? H * 0.048 : H * 0.08));
     const ribCount = vert ? 14 : 22;
 
     // Kicker + Headline (with orphan balancing)
@@ -175,7 +178,7 @@ export default {
     }
     const headLH = head.cap * 1.38;
 
-    const kTopY = artTop + artH + Math.round((vert ? 64 : 36) * u);
+    const kTopY = artTop + artH + Math.round((vert ? (hasPhoto ? 42 : 64) : 36) * u);
     const headTopY = kTopY + (kRun ? kCap + Math.round(34 * u) : 0);
 
     // Bars layout
@@ -183,8 +186,8 @@ export default {
     const barLabelCap = Math.round((vert ? 22 : 17) * u);
     const barValCap = Math.round((vert ? 26 : 20) * u);
     const barH = Math.round((vert ? 30 : 22) * u);
-    const rowStep = Math.round((vert ? 116 : 74) * u);
-    const barsTopY = headTopY + head.lines.length * headLH + Math.round((vert ? 62 : 34) * u);
+    const rowStep = Math.round((vert ? (hasPhoto ? 100 : 116) : 74) * u);
+    const barsTopY = headTopY + head.lines.length * headLH + Math.round((vert ? (hasPhoto ? 44 : 62) : 34) * u);
     let fCap = Math.round((vert ? 22 : 17) * u);
     let fTrack = 40;
     let fRun = C.footer ? K.shape(fM, C.footer, { size: sz(fM, fCap), tracking: fTrack }) : null;
@@ -231,6 +234,7 @@ export default {
 
     return {
       duration: D,
+      ...(hasPhoto ? { qaExempt: () => [{ x: padL, y: artTop, w: colW, h: artH }] } : {}),
       draw(g, t) {
         // 1. Stone / limestone ground
         g.fillStyle = P.bg;
@@ -240,33 +244,55 @@ export default {
           g.fillRect(sp.x, sp.y, sp.s, sp.s);
         }
 
-        // 2. Uniform architectural fluted glass ribs (pure subtle texture, never reads as a second chart)
+        // 2. Showcase frame: real product/site plate when provided, else sleek fluted glass crown
         const pArt = K.clamp(0.55 + 0.45 * K.springStep(t, 1.8, 0.96), 0, 1);
-        const sillH = Math.round(14 * u);
+        const sillH = Math.round(10 * u);
         const sillY = artTop + artH - sillH;
-
-        // Fluted frosted glass vertical ribs
-        const ribW = colW / ribCount;
-        for (let i = 0; i < ribCount; i++) {
-          const rx = padL + i * ribW;
-          const phase = K.clamp(0.5 + 0.5 * Math.sin(t * 0.9 + i * 0.42), 0, 1);
-          const grad = g.createLinearGradient(rx, artTop, rx + ribW, artTop);
-          if (isLight) {
-            grad.addColorStop(0, `rgba(255,255,255,${((0.62 + 0.22 * phase) * pArt).toFixed(3)})`);
-            grad.addColorStop(0.48, `rgba(203,213,225,${((0.26 + 0.14 * phase) * pArt).toFixed(3)})`);
-            grad.addColorStop(1, 'rgba(15,23,42,0.08)');
-          } else {
-            grad.addColorStop(0, `rgba(255,255,255,${((0.14 + 0.09 * phase) * pArt).toFixed(3)})`);
-            grad.addColorStop(0.5, 'rgba(255,255,255,0.03)');
-            grad.addColorStop(1, 'rgba(0,0,0,0.28)');
+        const winH = artH - sillH;
+        const bmp = hasPhoto && ctx.media ? ctx.media.frame(C.photo, t) : null;
+        if (bmp) {
+          const rad = Math.round(16 * u);
+          g.save();
+          g.globalAlpha = 0.88 + 0.12 * pArt;
+          g.beginPath();
+          g.roundRect(padL, artTop, colW, winH, rad);
+          g.clip();
+          g.fillStyle = isLight ? '#ffffff' : '#0f1318';
+          g.fillRect(padL, artTop, colW, winH);
+          const sc = 1.0 + 0.025 * K.clamp(t / D, 0, 1);
+          g.translate(padL + colW / 2, artTop + winH / 2);
+          g.scale(sc, sc);
+          g.translate(-(padL + colW / 2), -(artTop + winH / 2));
+          drawFit(g, bmp, { x: padL, y: artTop, w: colW, h: winH }, 'cover', 0.5, 0.22);
+          g.restore();
+          g.save();
+          g.strokeStyle = isLight ? 'rgba(15,23,42,0.14)' : 'rgba(255,255,255,0.16)';
+          g.lineWidth = Math.max(1.5, 2 * u);
+          g.beginPath();
+          g.roundRect(padL, artTop, colW, winH, rad);
+          g.stroke();
+          g.restore();
+        } else {
+          const ribW = colW / ribCount;
+          for (let i = 0; i < ribCount; i++) {
+            const rx = padL + i * ribW;
+            const phase = K.clamp(0.5 + 0.5 * Math.sin(t * 0.9 + i * 0.42), 0, 1);
+            const grad = g.createLinearGradient(rx, artTop, rx + ribW, artTop);
+            if (isLight) {
+              grad.addColorStop(0, `rgba(255,255,255,${((0.62 + 0.22 * phase) * pArt).toFixed(3)})`);
+              grad.addColorStop(0.48, `rgba(203,213,225,${((0.26 + 0.14 * phase) * pArt).toFixed(3)})`);
+              grad.addColorStop(1, 'rgba(15,23,42,0.08)');
+            } else {
+              grad.addColorStop(0, `rgba(255,255,255,${((0.14 + 0.09 * phase) * pArt).toFixed(3)})`);
+              grad.addColorStop(0.5, 'rgba(255,255,255,0.03)');
+              grad.addColorStop(1, 'rgba(0,0,0,0.28)');
+            }
+            g.fillStyle = grad;
+            g.fillRect(rx, artTop, ribW - 1.5 * u, winH);
           }
-          g.fillStyle = grad;
-          g.fillRect(rx, artTop, ribW - 1.5 * u, artH - sillH);
+          g.fillStyle = P.ink;
+          g.fillRect(padL, artTop, Math.round(4 * u), winH);
         }
-
-        // Dark architectural mullion + horizontal limestone sill
-        g.fillStyle = P.ink;
-        g.fillRect(padL, artTop, Math.round(4 * u), artH - sillH);
         g.fillStyle = P.slab;
         g.fillRect(padL, sillY, colW, sillH);
         g.fillStyle = P.ink;
