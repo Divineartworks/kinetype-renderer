@@ -20,11 +20,14 @@ for (const f of files) {
     const id = buf.toString('ascii', off, off + 4);
     const sz = buf.readUInt32LE(off + 4);
     if (id === 'fmt ') {
+      if (sz < 16 || off + 8 + sz > buf.length) {
+        ch = 0; sr = 0; bits = 0; break;
+      }
       ch = buf.readUInt16LE(off + 10);
       sr = buf.readUInt32LE(off + 12);
       bits = buf.readUInt16LE(off + 22);
     } else if (id === 'data') {
-      dataOff = off + 8; dataLen = Math.min(sz, buf.length - dataOff); break;
+      dataOff = off + 8; dataLen = Math.min(sz, Math.max(0, buf.length - dataOff)); break;
     }
     off += 8 + sz + (sz % 2);
   }
@@ -32,7 +35,15 @@ for (const f of files) {
     console.log(JSON.stringify({ file: f, status: 'FAIL', reason: `unsupported bits=${bits}` }));
     bad++; continue;
   }
+  if (ch < 1 || ch > 32 || sr < 1) {
+    console.log(JSON.stringify({ file: f, status: 'FAIL', reason: `invalid format ch=${ch} sr=${sr}` }));
+    bad++; continue;
+  }
   const nFrames = Math.floor(dataLen / (ch * 2));
+  if (nFrames <= 0) {
+    console.log(JSON.stringify({ file: f, status: 'FAIL', reason: 'empty audio (0 frames)' }));
+    bad++; continue;
+  }
   let peak = 0, sumSq = 0, clips = 0, maxD2 = 0, spikes = 0, maxCliffDb = 0, cliffs = 0, cliffAtS = null;
   const chSum = new Float64Array(ch);
   let sumL2 = 0, sumR2 = 0, sumLR = 0;

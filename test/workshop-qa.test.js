@@ -374,3 +374,49 @@ test("make-bed-wav.mjs strips DC offset from biased stems, enforces clean silenc
   fs.writeFileSync(badBpm, JSON.stringify({ dur: 2.0, bpm: 0, cues: [] }));
   assert.throws(() => execFileSync("node", ["scripts/make-bed-wav.mjs", "--spec", badBpm, "--out", path.join(tmp, "y.wav")], { stdio: "pipe" }));
 });
+
+test("check-audio.mjs fails closed on 0-frame, 0-channel, 0-sample-rate, and truncated-fmt WAV headers", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "kt-audio-edge-"));
+  const mkHdr = (ch, sr, bits, dataLen, fmtSz = 16) => {
+    const b = Buffer.alloc(12 + 8 + fmtSz + 8 + dataLen);
+    b.write("RIFF", 0, "ascii");
+    b.writeUInt32LE(b.length - 8, 4);
+    b.write("WAVE", 8, "ascii");
+    b.write("fmt ", 12, "ascii");
+    b.writeUInt32LE(fmtSz, 16);
+    if (fmtSz >= 16) {
+      b.writeUInt16LE(1, 20);
+      b.writeUInt16LE(ch, 22);
+      b.writeUInt32LE(sr, 24);
+      b.writeUInt32LE(sr * Math.max(1, ch) * (bits / 8), 28);
+      b.writeUInt16LE(Math.max(1, ch) * (bits / 8), 32);
+      b.writeUInt16LE(bits, 34);
+    }
+    const dOff = 20 + fmtSz;
+    b.write("data", dOff, "ascii");
+    b.writeUInt32LE(dataLen, dOff + 4);
+    return b;
+  };
+  const cases = [
+    ["zero_frames.wav", mkHdr(2, 48000, 16, 0), "empty audio"],
+    ["zero_ch.wav", mkHdr(0, 48000, 16, 16), "invalid format"],
+    ["zero_sr.wav", mkHdr(2, 0, 16, 16), "invalid format"],
+    ["trunc_fmt.wav", mkHdr(2, 48000, 16, 16, 8), "unsupported bits=0"],
+  ];
+  for (const [name, buf, want] of cases) {
+    const fp = path.join(tmp, name);
+    fs.writeFileSync(fp, buf);
+    let out = "";
+    let threw = false;
+    try {
+      execFileSync("node", ["scripts/check-audio.mjs", fp], { encoding: "utf8", stdio: "pipe" });
+    } catch (e) {
+      threw = true;
+      out = e.stdout || "";
+    }
+    assert.equal(threw, true, `${name} must exit non-zero`);
+    const j = JSON.parse(out.trim());
+    assert.equal(j.status, "FAIL", `${name} must report FAIL: ${out}`);
+    assert.ok(String(j.reason || "").includes(want), `${name} reason mismatch: ${out}`);
+  }
+});

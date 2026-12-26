@@ -5,7 +5,8 @@ Uses beat_this (MIT, SOTA beats+downbeats) when installed, else librosa
 (ISC) with a downbeat-phase estimate. Output times are seconds from the
 start of the file. Usage: audio_analyze.py <audio> <out.json>
 """
-import json, sys
+import json
+import sys
 import numpy as np
 
 
@@ -133,10 +134,12 @@ def analyze(path):
     # track sits on the energy (ratio well above 1); a wrong one does not.
     conf = None
     if len(beats) > 4:
-        fr = lambda ts: np.clip(librosa.time_to_frames(np.asarray(ts), sr=sr, hop_length=hop), 0, len(env_full) - 1)
+        def fr(ts):
+            return np.clip(librosa.time_to_frames(np.asarray(ts), sr=sr, hop_length=hop), 0, len(env_full) - 1)
         half = np.median(np.diff(beats)) / 2
         w = max(1, int(round(0.05 * sr / hop)))  # beats sit on the attack; the onset peak follows within ~50 ms
-        peak = lambda ts: np.array([env_full[i:i + w + 1].max() for i in fr(ts)])
+        def peak(ts):
+            return np.array([env_full[i:i + w + 1].max() for i in fr(ts)])
         on = float(np.mean(peak(beats)))
         off_ = float(np.mean(peak(np.asarray(beats) + half)))
         conf = {"salience_ratio": round(on / (off_ + 1e-9), 3), "grade": "strong" if on / (off_ + 1e-9) >= 1.5 else "ok" if on / (off_ + 1e-9) >= 1.15 else "weak"}
@@ -163,7 +166,8 @@ def analyze(path):
 def write_clicks(path, res, out):
     """The song with a click on every detected beat (downbeats accented):
     the ten-second listening test that decides whether the beats are right."""
-    import librosa, soundfile as sf
+    import librosa
+    import soundfile as sf
     y, sr = librosa.load(path, sr=44100, mono=True)
     n = int(0.03 * sr)
     tt = np.arange(n) / sr
