@@ -103,7 +103,7 @@ export default {
     fps: 60,
     bpm: 96,
     seed: 5,
-    content: { lyricsSrc: 'lyrics/demo-verse.json', title: 'Hold The Line', artist: 'Demo Artist' },
+    content: { lyrics: {"lines": [{"start": 0.625, "end": 3.465, "words": [{"text": "Hold", "start": 0.625, "end": 0.965}, {"text": "the", "start": 0.965, "end": 1.125}, {"text": "line", "start": 1.125, "end": 1.645, "emph": true}, {"text": "when", "start": 1.705, "end": 1.905}, {"text": "the", "start": 1.905, "end": 2.045}, {"text": "city", "start": 2.045, "end": 2.405}, {"text": "goes", "start": 2.405, "end": 2.685}, {"text": "quiet", "start": 2.685, "end": 3.465}]}, {"start": 3.75, "end": 6.23, "words": [{"text": "I", "start": 3.75, "end": 3.89}, {"text": "been", "start": 3.89, "end": 4.09}, {"text": "running", "start": 4.09, "end": 4.51}, {"text": "on", "start": 4.51, "end": 4.65}, {"text": "nothing", "start": 4.65, "end": 5.09}, {"text": "but", "start": 5.09, "end": 5.27}, {"text": "fire", "start": 5.27, "end": 6.23, "emph": true}]}], "source": "manual", "confidence": 1.0}, title: 'Hold The Line', artist: 'Demo Artist' },
   },
   notes: 'Duration defaults to last word end + params.tail. Word timing drives the fill sweep, so tight alignment matters more here than in lyric-stack.',
 
