@@ -68,7 +68,7 @@ export default {
       additionalProperties: false,
       properties: {
         ground: { enum: ['light', 'night'] },
-        entrance: { enum: ['rise', 'slam'], description: 'hook headline' },
+        entrance: { enum: ['rise', 'slam', 'fade'], description: 'headline entrance (hook/cta)' },
         grain: { type: 'number', minimum: 0, maximum: 0.03 },
         scale: { type: 'number', minimum: 0.7, maximum: 1.3 },
         drift: { type: 'number', minimum: 0, maximum: 0.04, description: 'Very slow scale drift of the product tile (and of the night ground\'s light) over the whole shot, up to this fraction by the end (default 0.012), so no frame group is identical for more than 5 s. Text stays pixel-crisp: only the tile and the ground move. 0 = off.' },
@@ -286,6 +286,7 @@ export default {
       const lines = fit.runs.map((r, i) => ({ ...place(r, rx, y0 + (kick ? kCap + kGap : 0) + cap + i * pitch), wm: wordMap(r) }));
       const nW = lines.reduce((a, l) => a + l.wm.n, 0);
       const slam = params.entrance === 'slam';
+      const fade = params.entrance === 'fade';
       const tK = 0.15, tH = slam ? 0.4 : 0.45, wStep = 0.085, lStep = slam ? 0.16 : 0.04;
       const lastE = tH + (slam ? lines.length * lStep : nW * wStep + lines.length * lStep);
       M = {
@@ -309,6 +310,8 @@ export default {
             if (slam) {
               const p = sp(t, (tH + i * lStep) * k, { f: 3.6, z: 0.88 });
               if (p > 0) K.drawRun(g, l.run, l.x, l.base, { fill: FG, alpha: K.clamp(p * 2.2), blur: (1 - K.clamp(p)) * 7 * unit, group: { s: 1 + (1 - p) * 0.045, dy: (1 - p) * cap * 0.18 } });
+            } else if (fade) {
+              fadeUp(g, l.run, rx, l.base, sp(t, (tH + i * 0.08) * k, SOFT), 16 * unit, FG);
             } else {
               const o = off;
               riseRun(g, l, cap, (it) => sp(t, (tH + (o + l.wm.mp.get(it)) * wStep + i * lStep) * k), FG);
@@ -519,6 +522,7 @@ export default {
       const by = hy + cap + (fit.runs.length - 1) * pitch + gH;
       const uBase = beside ? by + bH / 2 + uCap / 2 : by + bH + urlDrop - uCap * 0.5;
       const uX = beside ? rx + bW + 44 * unit + dotR * 2 + 16 * unit : rx;
+      const fade = params.entrance === 'fade';
       const nW = lines.reduce((a, l) => a + l.wm.n, 0);
       const tH = 0.14, wStep = 0.06, tB = tH + nW * wStep + 0.12, tU = tB + 0.12;
       M = {
@@ -534,15 +538,19 @@ export default {
         },
         draw(g, t, k) {
           let off = 0;
-          lines.forEach((l) => {
-            const o = off;
-            riseRun(g, l, cap, (it) => sp(t, (tH + (o + l.wm.mp.get(it)) * wStep) * k), FG);
+          lines.forEach((l, i) => {
+            if (fade) {
+              fadeUp(g, l.run, rx, l.base, sp(t, (tH + i * 0.07) * k, SOFT), 14 * unit, FG);
+            } else {
+              const o = off;
+              riseRun(g, l, cap, (it) => sp(t, (tH + (o + l.wm.mp.get(it)) * wStep) * k), FG);
+            }
             off += l.wm.n;
           });
           const p = sp(t, tB * k, { f: 2.6, z: 0.9 });
           if (p > 0) {
             g.save();
-            g.globalAlpha = K.clamp(p * 2);
+            g.globalAlpha = K.clamp(p * (fade ? 3.2 : 2));
             g.translate(rx + bW / 2, by + bH / 2);
             const s = 0.94 + 0.06 * p;
             g.scale(s, s);

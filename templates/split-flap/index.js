@@ -141,7 +141,8 @@ export default {
     const ps = H >= W * 1.5 && ctx.rootRules?.phoneSafeArea === 'fail';
     const M = Math.round(Math.min(W, H) * 0.074);
     const pT = ps ? Math.round(H * 0.105) : M, pB = ps ? Math.round(H * 0.16) : M;
-    const pL = ps ? Math.round(W * 0.07) : M, pR = ps ? Math.round(W * 0.125) : M;
+    // Keep vertical split-flap boards symmetrically centred inside phoneSafeInsets (left >= 6%, right >= 11%).
+    const pL = ps ? Math.round(W * 0.115) : M, pR = ps ? Math.round(W * 0.115) : M;
     const IW = W - pL - pR, IH = H - pT - pB;
     const cx = pL + IW / 2, cy = pT + IH / 2;
     const q = (t) => K.frameQuant(t, fps);
