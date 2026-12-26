@@ -7,10 +7,14 @@ export class BeatGrid {
    * @param {{bpm?:number, offset?:number, beatsPerBar?:number, beats?:number[], downbeats?:number[]}} o
    */
   constructor(o = {}) {
-    this.bpm = o.bpm ?? 120;
-    this.offset = o.offset ?? 0;
-    this.beatsPerBar = o.beatsPerBar ?? 4;
-    this.beats = Array.isArray(o.beats) && o.beats.length > 1 ? o.beats.slice().sort((a, b) => a - b) : null;
+    const rawBpm = Number(o.bpm ?? 120);
+    this.bpm = Number.isFinite(rawBpm) && rawBpm > 0 ? rawBpm : 120;
+    this.offset = Number.isFinite(o.offset) ? o.offset : 0;
+    this.beatsPerBar = Number.isFinite(o.beatsPerBar) && o.beatsPerBar > 0 ? o.beatsPerBar : 4;
+    const cleaned = Array.isArray(o.beats)
+      ? o.beats.filter((x) => Number.isFinite(x)).sort((a, b) => a - b).filter((x, i, arr) => i === 0 || x > arr[i - 1])
+      : [];
+    this.beats = cleaned.length > 1 ? cleaned : null;
     this.spb = 60 / this.bpm;
     if (this.beats) {
       const n = this.beats.length;
