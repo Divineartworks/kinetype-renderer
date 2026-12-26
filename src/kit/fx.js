@@ -33,8 +33,9 @@ export function scrambleChar(seed, slot, target, t, lockAt, { charset, step = 1 
   const pool = charset || 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
   const perm = shuffle([...pool], mulberry32(hash(seed, 'scr', slot)));
   const n = Math.floor((t - (startAt === -Infinity ? 0 : startAt)) / step);
-  let c = perm[((n % perm.length) + perm.length) % perm.length];
-  if (c === target && perm.length > 1) c = perm[(n + 1) % perm.length];
+  const idx = ((n % perm.length) + perm.length) % perm.length;
+  let c = perm[idx];
+  if (c === target && perm.length > 1) c = perm[(idx + 1) % perm.length];
   return c;
 }
 
