@@ -248,8 +248,8 @@ export default {
             if (it.k === swapIdx && italicRun) {
               // Whole-word swap avoids per-letter drop-out gaps ("ha d.") while preventing double-ghost overlap.
               const qSwap = K.clamp(K.springStep(t - tSwap, 1.6, 1));
-              const outA = K.clamp(1 - qSwap / 0.48);
-              const inA = K.clamp((qSwap - 0.42) / 0.58);
+              const outA = K.clamp(1 - qSwap / 0.56);
+              const inA = K.clamp((qSwap - 0.32) / 0.68);
               if (outA > 0.001) K.drawRun(g, it.run, x, y, { fill: P.ink, alpha: f.alpha * o * outA, dy: qSwap * cap * 0.16, blur: f.blur + qSwap * 3 * unit });
               if (inA > 0.001) K.drawRun(g, italicRun, x, y, { fill: P.accent, alpha: o * inA, dy: (1 - qSwap) * -cap * 0.16, blur: (1 - qSwap) * 3 * unit });
             } else {

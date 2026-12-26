@@ -177,5 +177,8 @@ test("brand-card, glass-ledger, split-flap wrapCols, and editorial-serif whole-w
   const es = fs.readFileSync("templates/editorial-serif/index.js", "utf8");
   assert.match(es, /const qSwap = K\.clamp\(K\.springStep\(t - tSwap/, "editorial-serif uses whole-word swap");
   const sf = fs.readFileSync("templates/split-flap/index.js", "utf8");
-  assert.match(sf, /Math\.min\(title\.length, 14\)/, "split-flap avoids premature 10-char wrapping");
+  assert.match(sf, /Math\.min\(title\.length, 16\)/, "split-flap keeps 16-char lines unwrapped inside wide boards");
+  const sg = fs.readFileSync("templates/swiss-grid/index.js", "utf8");
+  assert.match(sg, /margin:\s*ps \? Math\.round\(W \* 0\.115\)/, "swiss-grid centers vertical safe margins symmetrically");
+  assert.match(bc, /const photoFitW =/, "brand-card hugs aspect-fitted photo width without side-bars");
 });
