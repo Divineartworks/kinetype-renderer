@@ -199,7 +199,7 @@ export default {
 
     // ───────── zones: clock (top), devices, footnote (bottom), caption band ─────────
     const m = Math.round(Math.min(W, H) * 0.045);
-    const top = vert ? Math.max(m, Math.round(H * 0.055)) : m;
+    const top = vert ? Math.max(m, Math.ceil(H * 0.095)) : m;
     const bandPx = Math.round(H * K.clamp(params.bandBottom ?? 0, 0, 0.4)), Hs = H - bandPx;
     let chip = null;
     if (C.clock) {

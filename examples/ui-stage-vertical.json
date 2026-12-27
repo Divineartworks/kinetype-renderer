@@ -7,7 +7,7 @@
     "phone": { "capture": "../fixtures/captures/demo-app-phone/capture.json" },
     "desk": { "capture": "../fixtures/captures/demo-app-desktop/capture.json" }
   },
-  "params": { "bandBottom": 0.2 },
+  "params": { "bandBottom": 0.15 },
   "content": {
     "panels": [
       { "id": "field", "capture": "phone", "frame": "phone", "label": "Ana · on site", "range": { "from": "open", "to": "created" } },
