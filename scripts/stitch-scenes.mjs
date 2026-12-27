@@ -18,8 +18,9 @@ function probeClip(filePath) {
   const d = JSON.parse(p.stdout);
   const v = (d.streams || [])[0];
   if (!v) throw new Error(`No video stream in ${filePath}`);
-  const dur = Number(v.duration ?? d.format?.duration);
-  if (!Number.isFinite(dur) || dur <= 0) throw new Error(`Invalid duration in ${filePath}: ${dur}`);
+  const parseFiniteDur = (raw) => { const n = Number(raw); return Number.isFinite(n) && n > 0 ? n : null; };
+  const dur = parseFiniteDur(v.duration) ?? parseFiniteDur(d.format?.duration);
+  if (dur === null) throw new Error(`Invalid duration in ${filePath}: stream=${v.duration}, format=${d.format?.duration}`);
   return { width: Number(v.width), height: Number(v.height), duration: dur };
 }
 

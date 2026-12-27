@@ -250,3 +250,19 @@ test('check-master-mp4 rejects non-finite or non-positive threshold/skew flags',
     assert.throws(() => execFileSync('node', ['scripts/check-master-mp4.mjs', ...args], { stdio: 'pipe' }), `expected fail for ${args.join(' ')}`);
   }
 });
+
+test('stitch-scenes falls back to format.duration when stream.duration is N/A (MKV)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-mg-mkv-'));
+  try {
+    const mkv = path.join(dir, 'clip.mkv');
+    const out = path.join(dir, 'out.mp4');
+    ff(['-f', 'lavfi', '-i', 'color=c=#181818:s=160x90:r=10:d=1.0', '-c:v', 'ffv1', mkv]);
+    const pr = JSON.parse(spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=duration:format=duration', '-of', 'json', mkv], { encoding: 'utf8' }).stdout);
+    assert.equal(pr.streams[0].duration, undefined);
+    const res = await stitchScenes({ clips: [mkv], out, fps: 10, crf: 20, preset: 'ultrafast', gate: true });
+    assert.equal(res.gate.status, 'PASS', JSON.stringify(res.gate));
+    assert.ok(Math.abs(res.duration - 1.0) < 0.08, `expected ~1.0s got ${res.duration}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
