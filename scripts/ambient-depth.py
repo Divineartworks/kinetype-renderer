@@ -15,7 +15,9 @@ model = sys.argv[3] if len(sys.argv) > 3 else "model.onnx"
 im = Image.open(src).convert("RGB")
 W, H = im.size
 h = 518
-w = int(round(W / H * h / 14)) * 14
+if W <= 0 or H <= 0:
+    raise ValueError(f"invalid image size: {W}x{H}")
+w = max(14, int(round(W / H * h / 14)) * 14)
 x = np.asarray(im.resize((w, h), Image.BICUBIC), dtype=np.float32) / 255.0
 x = (x - np.array([0.485, 0.456, 0.406], np.float32)) / np.array([0.229, 0.224, 0.225], np.float32)
 x = x.transpose(2, 0, 1)[None]
@@ -24,7 +26,7 @@ so.intra_op_num_threads = 4
 sess = ort.InferenceSession(model, so, providers=["CPUExecutionProvider"])
 d = sess.run(None, {sess.get_inputs()[0].name: x})[0][0]
 d = (d - d.min()) / max(1e-6, d.max() - d.min())
-out = Image.fromarray((d * 255).astype(np.uint8)).resize((W // 2, H // 2), Image.BICUBIC)
+out = Image.fromarray((d * 255).astype(np.uint8)).resize((max(1, W // 2), max(1, H // 2)), Image.BICUBIC)
 out = out.filter(ImageFilter.GaussianBlur(2))
 out.save(dst)
 print(dst, out.size)
