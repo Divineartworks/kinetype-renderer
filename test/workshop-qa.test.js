@@ -522,3 +522,70 @@ test("make-bed-wav.mjs rejects NaN/out-of-range gain, offset, fade, and peak fie
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("check-brand-film.mjs fails closed on missing or invalid QA_FILE", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "kt-qafile-"));
+  try {
+    const spec = path.join(tmp, "spec.json");
+    fs.writeFileSync(spec, JSON.stringify({
+      format: { width: 1080, height: 1920 },
+      rules: { phoneSafeArea: "fail" },
+      content: { headline: "Studio test", cta: "example.test" },
+      scenes: [{ id: "s1", duration: 2, type: "title", text: "Studio test" }],
+    }));
+    const missing = path.join(tmp, "nope.json");
+    assert.throws(
+      () => execFileSync("node", ["scripts/check-brand-film.mjs", spec], {
+        env: { ...process.env, QA_FILE: missing },
+        stdio: "pipe",
+      }),
+      (err) => {
+        const out = JSON.parse(err.stdout.toString());
+        assert.equal(out.status, "NO-GO");
+        assert.ok(out.failures.some((f) => /QA_FILE not found/.test(f)));
+        return true;
+      },
+    );
+    const badJson = path.join(tmp, "bad.json");
+    fs.writeFileSync(badJson, "{not-json");
+    assert.throws(
+      () => execFileSync("node", ["scripts/check-brand-film.mjs", spec], {
+        env: { ...process.env, QA_FILE: badJson },
+        stdio: "pipe",
+      }),
+      (err) => {
+        const out = JSON.parse(err.stdout.toString());
+        assert.equal(out.status, "NO-GO");
+        assert.ok(out.failures.some((f) => /Invalid QA_FILE JSON/.test(f)));
+        return true;
+      },
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("check-audio.mjs handles valid WAV where data chunk precedes fmt chunk", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "kt-wav-order-"));
+  try {
+    const wav = path.join(tmp, "data-first.wav");
+    const sr = 48000, ch = 1, nFrames = Math.round(sr * 0.25), dataBytes = nFrames * ch * 2;
+    const buf = Buffer.alloc(12 + 8 + dataBytes + 8 + 16);
+    buf.write("RIFF", 0); buf.writeUInt32LE(buf.length - 8, 4); buf.write("WAVE", 8);
+    buf.write("data", 12); buf.writeUInt32LE(dataBytes, 16);
+    for (let i = 0; i < nFrames; i++) {
+      const env = Math.min(1, i / 1200) * Math.min(1, (nFrames - 1 - i) / 1200);
+      buf.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 220 * i) / sr) * 0.2 * env * 32767), 20 + i * 2);
+    }
+    const fmtOff = 20 + dataBytes;
+    buf.write("fmt ", fmtOff); buf.writeUInt32LE(16, fmtOff + 4);
+    buf.writeUInt16LE(1, fmtOff + 8); buf.writeUInt16LE(ch, fmtOff + 10);
+    buf.writeUInt32LE(sr, fmtOff + 12); buf.writeUInt32LE(sr * ch * 2, fmtOff + 16);
+    buf.writeUInt16LE(ch * 2, fmtOff + 20); buf.writeUInt16LE(16, fmtOff + 22);
+    fs.writeFileSync(wav, buf);
+    const res = JSON.parse(execFileSync("node", ["scripts/check-audio.mjs", wav], { encoding: "utf8" }));
+    assert.equal(res.status, "PASS", JSON.stringify(res));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
