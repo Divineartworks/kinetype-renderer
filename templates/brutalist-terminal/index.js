@@ -128,20 +128,23 @@ export default {
     const fB = style === 'crt-phosphor' ? fonts.get('crt') : style === 'paper-teletype' ? fonts.get('typewriterBold') : fonts.get('monoBold');
     const fD = fonts.get('display');
     const unit = Math.min(W, H) / 1080;
-    const M = Math.round(Math.min(W, H) * 0.055);
+    const vert = ctx.aspect === 'vertical';
+    const M = Math.round(Math.min(W, H) * (vert ? 0.115 : 0.055));
+    const topM = vert ? Math.ceil(H * 0.098) : M;
+    const botM = vert ? Math.ceil(H * 0.155) : M;
     const q = (t) => K.frameQuant(t, fps);
     const B = (n) => beat.t(n);
     const S16 = beat.spb / 4;
 
     // ── grid
-    const cols = params.cols || (ctx.aspect === 'landscape' ? 56 : ctx.aspect === 'vertical' ? 26 : 38);
+    const cols = params.cols || (ctx.aspect === 'landscape' ? 56 : vert ? 26 : 38);
     const advU = fM.glyph('M').adv / fM.upm; // em per cell
     const size = (W - 2 * M) / (cols * advU);
     const cw = size * advU, rowH = Math.round(size * 1.5);
     const capPx = fM.px(fM.capHeight, size);
     const headH = Math.round(rowH * 1.25);
-    const x0 = M, top = M + headH + rowH * 0.6;
-    const rowsVis = Math.floor((H - M - top) / rowH);
+    const x0 = M, top = topM + headH + rowH * 0.6;
+    const rowsVis = Math.floor((H - botM - top) / rowH);
     const rowY = (r) => top + r * rowH + rowH / 2 + capPx / 2; // baseline of screen row r
     const runCache = new Map();
     const run = (s, face = fM) => {
@@ -269,9 +272,9 @@ export default {
     function drawHeader(g, t, inv) {
       const p = K.expoOut(K.clamp((t - tHead) / 0.45));
       if (p <= 0) return;
-      K.bar(g, M, M, (W - 2 * M) * p, headH, inv ? P.bg : P.ink);
+      K.bar(g, M, topM, (W - 2 * M) * p, headH, inv ? P.bg : P.ink);
       if (p > 0.85) {
-        const yb = M + headH / 2 + capPx / 2;
+        const yb = topM + headH / 2 + capPx / 2;
         K.drawRun(g, run(title, fB), M + cw, yb, { fill: inv ? P.ink : P.bg });
         const dims = `${cols}x${rowsVis}`;
         const rr = run(dims, fB);
