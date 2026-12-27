@@ -33,6 +33,7 @@ export class FrameClock {
     this.unchanged = 0;               // recorded frames with no fresh pixels (previous repeated)
     this.budgetTimeouts = 0;          // ticks whose virtual-time budget never expired in time
     this.beginFrameErrors = 0;
+    this.lastBeginFrameError = null;
     this.latencies = [];
     this._expired = null;
     cdp.on('Emulation.virtualTimeBudgetExpired', () => this._expired && this._expired());
@@ -62,7 +63,7 @@ export class FrameClock {
         screenshot: { format: 'jpeg', quality: this.quality },
       });
       if (r.screenshotData) buf = Buffer.from(r.screenshotData, 'base64');
-    } catch { this.beginFrameErrors++; }
+    } catch (err) { this.beginFrameErrors++; this.lastBeginFrameError = err?.message || String(err); }
     const idx = this.ticks - this.base;
     this.ticks++;
     if (buf) { this.last = buf; this.lastHash = sha(buf); }
@@ -109,6 +110,6 @@ export class FrameClock {
   }
 
   report() {
-    return { ticks: this.ticks, unchangedFrames: this.unchanged, budgetTimeouts: this.budgetTimeouts, beginFrameErrors: this.beginFrameErrors, tickMs: stats(this.latencies) };
+    return { ticks: this.ticks, unchangedFrames: this.unchanged, budgetTimeouts: this.budgetTimeouts, beginFrameErrors: this.beginFrameErrors, ...(this.lastBeginFrameError ? { lastBeginFrameError: this.lastBeginFrameError } : {}), tickMs: stats(this.latencies) };
   }
 }
