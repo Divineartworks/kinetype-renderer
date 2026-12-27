@@ -499,3 +499,26 @@ test("check-audio.mjs rejects non-PCM audioFormat, missing fmt chunk, and missin
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("make-bed-wav.mjs rejects NaN/out-of-range gain, offset, fade, and peak fields instead of writing silence", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "kt-bed-bad-"));
+  try {
+    const out = path.join(tmp, "out.wav");
+    const badSpecs = [
+      { dur: 1.0, bpm: 100, maxPeakDb: "NaN" },
+      { dur: 1.0, bpm: 100, targetRmsDb: 5 },
+      { dur: 1.0, bpm: 100, fadeIn: -0.5 },
+      { dur: 1.0, bpm: 100, fadeOutPower: 0 },
+      { dur: 1.0, bpm: 100, bedGain: -1 },
+      { dur: 1.0, bpm: 100, rootHz: 0 },
+    ];
+    for (let i = 0; i < badSpecs.length; i++) {
+      const cfg = path.join(tmp, `bad${i}.json`);
+      fs.writeFileSync(cfg, JSON.stringify(badSpecs[i]));
+      assert.throws(() => execFileSync("node", ["scripts/make-bed-wav.mjs", "--spec", cfg, "--out", out], { stdio: "pipe" }), `expected fail for ${JSON.stringify(badSpecs[i])}`);
+    }
+    assert.equal(fs.existsSync(out), false, "must not write WAV on invalid config");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
