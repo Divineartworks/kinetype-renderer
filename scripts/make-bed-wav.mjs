@@ -78,16 +78,25 @@ let rng = (Number(cfg.seed ?? 1337) >>> 0) || 1;
 const rand = () => { rng ^= rng << 13; rng ^= rng >>> 17; rng ^= rng << 5; return ((rng >>> 0) / 4294967296) * 2 - 1; };
 
 const stemFile = musicPath || cfg.music || null;
-const fadeInS = Number(cfg.fadeIn ?? 0.45);
-const fadeOutS = Number(cfg.fadeOut ?? 0.75);
+const mustFinite = (name, val, { min = -Infinity, max = Infinity } = {}) => {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n < min || n > max) {
+    throw new Error(`Invalid ${name}=${val}: expected finite number in [${min}, ${max}]`);
+  }
+  return n;
+};
+const fadeInS = mustFinite('fadeIn', cfg.fadeIn ?? 0.45, { min: 0, max: 3600 });
+const fadeOutS = mustFinite('fadeOut', cfg.fadeOut ?? 0.75, { min: 0, max: 3600 });
 
 if (stemFile) {
   const { ml, mr, frames } = readWav48Stereo(path.resolve(stemFile));
   if (frames === 0) throw new Error(`Empty WAV stem: ${stemFile}`);
-  const stemGain = Number(cfg.musicGain ?? 1.0);
-  const startOff = ((Math.round(Number(cfg.musicOffset ?? 0) * SR) % frames) + frames) % frames;
+  const stemGain = mustFinite('musicGain', cfg.musicGain ?? 1.0, { min: 0, max: 64 });
+  const musicOffsetS = mustFinite('musicOffset', cfg.musicOffset ?? 0, { min: -36000, max: 36000 });
+  const startOff = ((Math.round(musicOffsetS * SR) % frames) + frames) % frames;
   // Equal-power crossfade across loop wrap boundary (starts xfade BEFORE end so every transition is continuous)
-  const xfade = Math.min(Math.floor(SR * Number(cfg.loopCrossfade ?? 2.0)), Math.floor(frames * 0.25));
+  const loopXfadeS = mustFinite('loopCrossfade', cfg.loopCrossfade ?? 2.0, { min: 0, max: 60 });
+  const xfade = Math.min(Math.floor(SR * loopXfadeS), Math.floor(frames * 0.25));
   const loopPeriod = xfade > 0 && frames > xfade ? frames - xfade : frames;
   const effStart = startOff >= loopPeriod ? startOff % loopPeriod : startOff;
   for (let i = 0; i < N; i++) {
@@ -114,7 +123,7 @@ if (stemFile) {
     R[i] += sr * stemGain * env;
   }
 } else {
-  const root = Number(cfg.rootHz ?? 220.0);
+  const root = mustFinite('rootHz', cfg.rootHz ?? 220.0, { min: 20, max: 20000 });
   const mode = cfg.mode === 'major' ? 'major' : 'minor';
   const sem = (n) => root * Math.pow(2, n / 12);
   // Warm 4-bar progressions shifted cleanly into phone-speaker-audible range (200-1000 Hz)
@@ -132,7 +141,7 @@ if (stemFile) {
         [sem(-5), sem(-1), sem(2), sem(5)],  // v7
       ];
   const chords = Array.isArray(cfg.chords) && cfg.chords.length > 0 ? cfg.chords : defaultChords;
-  const bg = Number(cfg.bedGain ?? 0.090);
+  const bg = mustFinite('bedGain', cfg.bedGain ?? 0.090, { min: 0, max: 4 });
   const beatS = 60 / BPM;
   const barS = beatS * 4;
   const arpSubdiv = Number(cfg.arpSubdiv ?? 2);
@@ -140,8 +149,8 @@ if (stemFile) {
     throw new Error(`Invalid arpSubdiv=${cfg.arpSubdiv}: expected finite number in (0, 16]`);
   }
   const arpStepS = beatS / arpSubdiv; // eighth-note felt pluck pulse
-  const pluckGain = Number(cfg.pluckGain ?? bg * 1.15);
-  const pulseAmt = Number(cfg.pulse ?? bg * 0.28);
+  const pluckGain = mustFinite('pluckGain', cfg.pluckGain ?? bg * 1.15, { min: 0, max: 4 });
+  const pulseAmt = mustFinite('pulse', cfg.pulse ?? bg * 0.28, { min: 0, max: 4 });
 
   if (bg > 0) {
     // 1. Warm Rhodes-like harmonic chord pad (evolves every bar; zero static single-freq hum)
@@ -278,8 +287,8 @@ if (N > 0) {
 }
 
 // Normalize to mobile-audible RMS target with safe peak ceiling + soft tanh limiter (0 clips, 0 clicks)
-const targetRmsDb = cfg.targetRmsDb != null ? Number(cfg.targetRmsDb) : -16.5;
-const maxPeakDb = cfg.maxPeakDb != null ? Number(cfg.maxPeakDb) : -1.5;
+const targetRmsDb = cfg.targetRmsDb != null ? mustFinite('targetRmsDb', cfg.targetRmsDb, { min: -96, max: 0 }) : -16.5;
+const maxPeakDb = mustFinite('maxPeakDb', cfg.maxPeakDb ?? -1.5, { min: -60, max: 0 });
 let sumSq = 0, peak = 0;
 for (let i = 0; i < N; i++) {
   sumSq += L[i] * L[i] + R[i] * R[i];
@@ -300,9 +309,9 @@ if (N > 0 && sumSq > 0 && Number.isFinite(targetRmsDb)) {
 
 // Ensure clean fade-in/out on final normalized mix (prevents stem-edge pops & guarantees >=100ms silence tail)
 const edgeIn = Math.round(0.02 * SR);
-const postFadeOutS = Math.max(0.24, Number(cfg.tailFadeOut ?? Math.min(fadeOutS, DUR * 0.4)));
+const postFadeOutS = Math.max(0.24, mustFinite('tailFadeOut', cfg.tailFadeOut ?? Math.min(fadeOutS, DUR * 0.4), { min: 0, max: 3600 }));
 const edgeOut = Math.round(postFadeOutS * SR);
-const fadeOutExp = (cfg.fadeOutCurve ?? 'exp') === 'linear' ? 1.0 : Number(cfg.fadeOutPower ?? 3.0);
+const fadeOutExp = (cfg.fadeOutCurve ?? 'exp') === 'linear' ? 1.0 : mustFinite('fadeOutPower', cfg.fadeOutPower ?? 3.0, { min: 0.1, max: 12 });
 for (let i = 0; i < Math.min(edgeIn, N); i++) {
   const g = i / edgeIn;
   L[i] *= g; R[i] *= g;
@@ -330,8 +339,11 @@ hdr.writeUInt16LE(4, 32); hdr.writeUInt16LE(16, 34);
 hdr.write('data', 36); hdr.writeUInt32LE(N * 4, 40);
 const pcm = Buffer.allocUnsafe(N * 4);
 for (let i = 0; i < N; i++) {
-  const sl = Number.isFinite(L[i]) ? L[i] : 0;
-  const sr = Number.isFinite(R[i]) ? R[i] : 0;
+  if (!Number.isFinite(L[i]) || !Number.isFinite(R[i])) {
+    throw new Error(`Non-finite audio sample at frame ${i}`);
+  }
+  const sl = L[i];
+  const sr = R[i];
   pcm.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(sl * 32767))), i * 4);
   pcm.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(sr * 32767))), i * 4 + 2);
 }
