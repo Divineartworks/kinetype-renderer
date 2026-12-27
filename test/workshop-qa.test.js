@@ -589,3 +589,41 @@ test("check-audio.mjs handles valid WAV where data chunk precedes fmt chunk", ()
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("check-brand-film.mjs strips invisible and bidi Unicode before claim, font, and brand checks", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "kt-inv-unicode-"));
+  try {
+    const runFail = (specObj, args, pattern) => {
+      const fp = path.join(tmp, `${Math.random().toString(36).slice(2)}.json`);
+      fs.writeFileSync(fp, JSON.stringify(specObj));
+      assert.throws(
+        () => execFileSync("node", ["scripts/check-brand-film.mjs", fp, ...args], { stdio: "pipe" }),
+        (err) => {
+          const out = JSON.parse(err.stdout.toString());
+          assert.equal(out.status, "NO-GO");
+          assert.ok(out.failures.some((f) => pattern.test(f)), JSON.stringify(out.failures));
+          return true;
+        },
+      );
+    };
+    const base = { template: "glass-ledger", format: "vertical", duration: 4.8, bpm: 90, rules: { phoneSafeArea: "fail" } };
+    runFail({ ...base, content: { headline: "This will cu\u200bre you", footer: "studio.example" } }, ["studio.example"], /medical\/health claim/);
+    runFail({ ...base, content: { headline: "Gua\u00adranteed ROI", footer: "studio.example" } }, ["studio.example"], /income guarantee/);
+    runFail({ ...base, content: { headline: "We pro\u2060mise profit", footer: "studio.example" } }, ["studio.example"], /income guarantee/);
+    runFail({ ...base, content: { headline: "Hea\ufeffls overnight", footer: "studio.example" } }, ["studio.example"], /medical\/health claim/);
+    runFail({ ...base, font: "Frau\u202ences", content: { headline: "Clean", footer: "studio.example" } }, ["studio.example", "--ban-font", "Fraunces"], /Banned font hit/);
+    // Also verify literal JSON \u200b escape is stripped after JSON.parse
+    const escPath = path.join(tmp, "escaped.json");
+    fs.writeFileSync(escPath, '{"template":"glass-ledger","format":"vertical","duration":4.8,"bpm":90,"rules":{"phoneSafeArea":"fail"},"content":{"headline":"Cu\\u200bre fast","footer":"studio.example"}}');
+    assert.throws(
+      () => execFileSync("node", ["scripts/check-brand-film.mjs", escPath, "studio.example"], { stdio: "pipe" }),
+      (err) => {
+        const out = JSON.parse(err.stdout.toString());
+        assert.ok(out.failures.some((f) => /medical\/health claim/.test(f)), JSON.stringify(out.failures));
+        return true;
+      },
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

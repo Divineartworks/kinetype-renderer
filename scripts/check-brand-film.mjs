@@ -9,19 +9,22 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const KINETYPE_BIN = path.resolve(__dirname, '..', 'bin', 'kinetype.js');
 
+const INVISIBLE_RE = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]+/g;
+const stripInvisible = (s) => s.replace(INVISIBLE_RE, '');
+
 const argv = process.argv.slice(2);
 const bannedFonts = [];
 const positional = [];
 for (let i = 0; i < argv.length; i++) {
   if (argv[i] === '--ban-font') {
     const val = argv[++i];
-    if (!val || !val.trim()) {
+    if (!val || !stripInvisible(val).trim()) {
       console.log(JSON.stringify({ spec: null, status: 'FAIL', warnings: [], failures: ['Missing value for --ban-font'] }));
       process.exit(2);
     }
-    bannedFonts.push(val.trim());
+    bannedFonts.push(stripInvisible(val).trim());
   } else if (argv[i].startsWith('--ban-font=')) {
-    const val = argv[i].slice('--ban-font='.length).trim();
+    const val = stripInvisible(argv[i].slice('--ban-font='.length)).trim();
     if (!val) {
       console.log(JSON.stringify({ spec: null, status: 'FAIL', warnings: [], failures: ['Empty value for --ban-font'] }));
       process.exit(2);
@@ -33,7 +36,7 @@ for (let i = 0; i < argv.length; i++) {
 }
 
 const specPath = positional[0];
-const brandHint = (positional[1] || '').toLowerCase();
+const brandHint = stripInvisible(positional[1] || '').toLowerCase();
 if (!specPath || !fs.existsSync(specPath)) {
   console.error('Usage: node scripts/check-brand-film.mjs <spec.json> [brand-or-domain] [--ban-font <name> ...]');
   process.exit(2);
@@ -47,7 +50,8 @@ try {
   console.log(JSON.stringify({ spec: specPath, status: 'FAIL', warnings: [], failures: [`Invalid JSON: ${err.message}`] }));
   process.exit(1);
 }
-const rawText = JSON.stringify(spec.content || {}).toLowerCase();
+const cleanSpecText = stripInvisible(JSON.stringify(spec));
+const rawText = stripInvisible(JSON.stringify(spec.content || {})).toLowerCase();
 
 const failures = [];
 const warnings = [];
@@ -62,10 +66,10 @@ if (isVert && spec.rules?.phoneSafeArea !== 'fail') {
   warnings.push('rules.phoneSafeArea is not set to "fail" (TikTok/Reels/Shorts edges may warn only)');
 }
 
-// 1b. Optional banned-font guard (checks the entire spec JSON, case-insensitive)
+// 1b. Optional banned-font guard (checks the entire parsed spec JSON, case-insensitive, stripped of invisible/bidi chars)
 for (const fontName of bannedFonts) {
   const esc = fontName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  if (new RegExp(`\\b${esc}\\b`, 'i').test(fullText)) {
+  if (new RegExp(`\\b${esc}\\b`, 'i').test(cleanSpecText)) {
     failures.push(`Banned font hit: "${fontName}"`);
   }
 }
