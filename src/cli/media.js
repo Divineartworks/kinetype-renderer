@@ -22,15 +22,30 @@ function svgSize(file) {
   return { w, h };
 }
 
-function probe(file) {
-  const j = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,avg_frame_rate,r_frame_rate,duration,pix_fmt,color_range,color_space:format=duration', '-of', 'json', file], { cwd: ROOT }).toString());
-  const st = j.streams?.[0] || {};
-  const rate = (st.avg_frame_rate && st.avg_frame_rate !== '0/0' ? st.avg_frame_rate : st.r_frame_rate) || '30/1';
-  const [a, b] = rate.split('/').map(Number);
+function parseFinitePos(raw) {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Parse ffprobe JSON safely (handles "N/A" stream duration and "0/0" frame rates). */
+export function parseProbeMedia(j) {
+  const st = j?.streams?.[0] || {};
+  const rate = (st.avg_frame_rate && st.avg_frame_rate !== '0/0' ? st.avg_frame_rate : st.r_frame_rate && st.r_frame_rate !== '0/0' ? st.r_frame_rate : '30/1');
+  const [a, b] = String(rate).split('/').map(Number);
+  const fps = (Number.isFinite(a) && a > 0 && Number.isFinite(b) && b > 0)
+    ? a / b
+    : (Number.isFinite(a) && a > 0 && b === undefined ? a : 30);
+  const duration = parseFinitePos(st.duration) ?? parseFinitePos(j?.format?.duration) ?? 0;
   const full = st.color_range === 'pc' || /^yuvj/.test(st.pix_fmt || '');
   const cs = String(st.color_space || '');
   const matrix = cs === 'bt709' ? 'bt709' : cs.startsWith('bt2020') ? 'bt2020' : 'bt601'; // bt601 = ffmpeg's own default for untagged/SD-tagged video, as compose.js
-  return { w: st.width, h: st.height, fps: b ? a / b : a, duration: Number(st.duration || j.format?.duration || 0), full, matrix };
+  return { w: st.width, h: st.height, fps, duration, full, matrix };
+}
+
+function probe(file) {
+  const j = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,avg_frame_rate,r_frame_rate,duration,pix_fmt,color_range,color_space:format=duration', '-of', 'json', file], { cwd: ROOT }).toString());
+  return parseProbeMedia(j);
 }
 
 /** The ffmpeg -vf chain that turns the source into the cached JPEG frames (exported for tests). */
@@ -48,11 +63,18 @@ export function decodeFilter({ exact, p, fr, lut, f, native, W, H }) {
  */
 export function pruneCache(maxBytes = (Number(process.env.KINETYPE_CACHE_MAX_GB) || 4) * 1e9) {
   if (!fs.existsSync(CACHE)) return { removed: 0 };
-  const dirs = fs.readdirSync(CACHE).map((n) => path.join(CACHE, n)).filter((d) => fs.statSync(d).isDirectory()).map((d) => {
-    let size = 0;
-    for (const f of fs.readdirSync(d)) { try { size += fs.statSync(path.join(d, f)).size; } catch {} }
-    return { d, size, mtime: fs.statSync(d).mtimeMs };
-  }).sort((a, b) => a.mtime - b.mtime);
+  const dirs = [];
+  for (const n of fs.readdirSync(CACHE)) {
+    const d = path.join(CACHE, n);
+    try {
+      const st = fs.statSync(d);
+      if (!st.isDirectory()) continue;
+      let size = 0;
+      for (const f of fs.readdirSync(d)) { try { size += fs.statSync(path.join(d, f)).size; } catch {} }
+      dirs.push({ d, size, mtime: st.mtimeMs });
+    } catch {}
+  }
+  dirs.sort((a, b) => a.mtime - b.mtime);
   let total = dirs.reduce((a, x) => a + x.size, 0), removed = 0;
   const fresh = Date.now() - 2 * 3600e3;
   for (const x of dirs) {
