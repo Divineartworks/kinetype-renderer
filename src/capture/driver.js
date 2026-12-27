@@ -404,7 +404,12 @@ export async function capture(flowIn, { out, baseUrl, fontDirs = [], quality = 9
       ev.trackEnd = rec.t(Math.min(frameCount, tr.end ?? tr.until));
     }
     if (frameCount < 2) throw new Error('capture recorded fewer than 2 frames');
-    if (!frameSize) throw new Error('no frame size');
+    if (!frameSize) {
+      const detail = clock.beginFrameErrors
+        ? ` (HeadlessExperimental.beginFrame failed ${clock.beginFrameErrors}x${clock.lastBeginFrameError ? `: ${clock.lastBeginFrameError}` : ''} — capture requires chrome-headless-shell; set KINETYPE_CHROME to a chrome-headless-shell binary)`
+        : '';
+      throw new Error(`no frame size${detail}`);
+    }
 
     // ---- encode ----
     const mp4 = path.join(out, 'capture.mp4');

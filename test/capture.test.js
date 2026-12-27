@@ -254,3 +254,27 @@ test('flow: files are click-only, resolved relative to the flow file and must ex
     assert.throws(() => resolveStepFiles({ steps: [{ id: 'a', action: 'click', files: ['missing.jpg'] }] }, dir), /upload file not found/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('clock: records lastBeginFrameError when beginFrame rejects', async () => {
+  const { FrameClock } = await import('../src/capture/clock.js');
+  const handlers = {};
+  const cdp = {
+    on(ev, fn) { handlers[ev] = fn; },
+    async send(method) {
+      if (method === 'Emulation.setVirtualTimePolicy') {
+        queueMicrotask(() => handlers['Emulation.virtualTimeBudgetExpired']?.());
+        return {};
+      }
+      if (method === 'HeadlessExperimental.beginFrame') {
+        throw new Error('HeadlessExperimental.beginFrame was not found');
+      }
+      return {};
+    },
+  };
+  const clock = new FrameClock(cdp, { fps: 30, budgetWaitMs: 250 });
+  clock.startRecording();
+  await clock.tick();
+  const r = clock.report();
+  assert.equal(r.beginFrameErrors, 1);
+  assert.match(r.lastBeginFrameError, /beginFrame was not found/);
+});
