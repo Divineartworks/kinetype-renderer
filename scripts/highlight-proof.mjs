@@ -97,14 +97,14 @@ try {
     execFileSync('ffmpeg', ['-v', 'error', '-y', ...inputs, '-filter_complex', rows.length > 1 ? `${rows.map((_, i) => `[${i}]`).join('')}vstack=inputs=${rows.length}` : 'null', sheet]);
     report.occurrences.push({
       n: k + 1, label: oc.label, t0: +fr[0].t.toFixed(4), t1: +fr.at(-1).t.toFixed(4), frames: fr.length,
-      captureFrames: [fr[0].captureFrame, fr.at(-1).captureFrame], maxErrPx: Math.max(...fr.map((o) => o.errPx)), allVisible: fr.every((o) => o.visible),
+      captureFrames: fr[0].captureFrame != null ? [fr[0].captureFrame, fr.at(-1).captureFrame] : null, maxErrPx: Math.max(...fr.map((o) => o.errPx)), allVisible: fr.every((o) => o.visible),
       boxes: [...new Set(fr.map((o) => JSON.stringify(o.box)))].length, sheet: path.relative(outDir, sheet), samples: rows,
     });
   }
   report.status = failed ? 'fail' : 'pass';
   fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   console.log(`${report.status}: ${occ.length} highlight occurrences, ${hl.length} highlight frames → ${outDir}`);
-  for (const o of report.occurrences) console.log(`  ${o.n}. "${o.label}" ${o.t0}–${o.t1}s (${o.frames} frames, capture f${o.captureFrames[0]}–f${o.captureFrames[1]}, ${o.boxes} distinct boxes, max err ${o.maxErrPx}px, perimeter ${o.samples.map((x) => x.perimeterAccent).join('/')})`);
+  for (const o of report.occurrences) console.log(`  ${o.n}. "${o.label}" ${o.t0}–${o.t1}s (${o.frames} frames, ${o.captureFrames ? `capture f${o.captureFrames[0]}–f${o.captureFrames[1]}` : 'cross-panel'}, ${o.boxes} distinct boxes, max err ${o.maxErrPx}px, perimeter ${o.samples.map((x) => x.perimeterAccent).join('/')})`);
   for (const w of report.warnings) console.log(`  warn: ${w}`);
   process.exitCode = failed ? 1 : 0;
 } finally {
