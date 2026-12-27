@@ -145,7 +145,8 @@ def analyze(path):
         conf = {"salience_ratio": round(on / (off_ + 1e-9), 3), "grade": "strong" if on / (off_ + 1e-9) >= 1.5 else "ok" if on / (off_ + 1e-9) >= 1.15 else "weak"}
     onsets = librosa.onset.onset_detect(onset_envelope=env_full, sr=sr, hop_length=hop, units="time", backtrack=True).tolist()
     rms_e = librosa.feature.rms(y=y, frame_length=2048, hop_length=hop)[0]
-    db = librosa.amplitude_to_db(rms_e, ref=np.max)
+    peak_rms = float(np.max(rms_e)) if len(rms_e) else 0.0
+    db = librosa.amplitude_to_db(rms_e, ref=max(peak_rms, 1e-9))
     e = np.clip((db + 40.0) / 40.0, 0, 1)
     e = np.convolve(e, np.ones(5) / 5, mode="same")
     return {
