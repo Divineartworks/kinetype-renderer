@@ -106,10 +106,10 @@ export default {
     const BLEND = SC.blend;
     const fD = fonts.get('display'), fM = fonts.get('mono');
     const unit = Math.min(W, H) / 1080;
-    const M = Math.round(Math.min(W, H) * 0.08);
+    const tall = ctx.aspect === 'vertical';
+    const M = Math.round(Math.min(W, H) * (tall ? 0.115 : 0.08));
     const IW = W - 2 * M;
     const cx = W / 2, cy = H / 2;
-    const tall = ctx.aspect === 'vertical';
     const q = (t) => K.frameQuant(t, fps);
     const N = params.points;
     const words = [...C.words, ...(C.final ? [C.final] : [])];
