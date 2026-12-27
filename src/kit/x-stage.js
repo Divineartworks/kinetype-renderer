@@ -33,11 +33,11 @@ export function filmRef(at, resolve) {
 /**
  * Film clock → panel clock. The panel runs its retimed capture from film time
  * `start`; before it, it holds its first frame (holdBefore "first"); after its
- * end it holds the last (holdAfter "last"). localT(t) is the panel's own film time.
+ * end it holds the last (holdAfter "last"). local(t) is the panel's own film time.
  */
 export function panelClock({ start = 0, duration }) {
   const local = (t) => clamp(t - start, 0, duration);
-  return { start, duration, end: start + duration, localT: local, running: (t) => t >= start && t <= start + duration };
+  return { start, duration, end: start + duration, local, running: (t) => t >= start && t <= start + duration };
 }
 
 // ───────────────────────── composed map ─────────────────────────
@@ -417,3 +417,102 @@ export const rectsOverlap = (a, b, m = 0) => a.x < b.x + b.w - m && b.x < a.x + 
 export const rectInside = (a, b, eps = 0.5) => a.x >= b.x - eps && a.y >= b.y - eps && a.x + a.w <= b.x + b.w + eps && a.y + a.h <= b.y + b.h + eps;
 
 export { frameRect };
+
+// ───────────────────────── target-aware screen zoom ─────────────────────────
+
+/**
+ * Weight of a requirement window at t: 1 inside [t0, t1], an eased ramp of `ramp` s
+ * before t0 and after t1, 0 beyond. Continuous in t (the camera never jumps).
+ */
+export function reqWeight(r, t, ramp = 0.6) {
+  if (t >= r.t0 && t <= r.t1) return 1;
+  const d = t < r.t0 ? r.t0 - t : t - r.t1;
+  if (d >= ramp) return 0;
+  const u = 1 - d / ramp;
+  return u * u * (3 - 2 * u);
+}
+
+/**
+ * The panel camera with its scheduled targets kept in view. base(t) → {cx, cy, z}
+ * (capture CSS px; the screen shows sw/(zMin·z) × sh/(zMin·z) CSS px around the
+ * centre), reqs = [{t0, t1, box}] (film time; box = what must be wholly on the screen
+ * in that window: a callout's tracked target, a connector endpoint).
+ *   Zoom: for every pair of active boxes (incl. a box with itself) the zoom that fits
+ *   their span (+ `margin` CSS px) caps the base zoom, eased in by the pair's weight
+ *   (log-lerp) — lowered only as far as needed, never below "the whole content".
+ *   Pan: each box gives an interval of centres that shows it; the camera is moved the
+ *   least distance into each interval, weighted by the window's ramp (relaxed
+ *   projections, in window order), then once more exactly for every window in force
+ *   and clamped to the content. In 1-D one ordered pass of exact projections lands in
+ *   the intersection when it exists, so inside a window every box is on screen.
+ * Continuous in t (ramps of `ramp` s before and after each window). Pure.
+ * Returns at(t) → {cx, cy, z, capped} (capped: the zoom was lowered for targets).
+ */
+export function targetCamera(base, reqs, { sw, sh, zMin = 1, content, margin = 12, ramp = 0.6 } = {}) {
+  const Zlow = Math.min(sw / content.w, sh / content.h); // the whole content on screen
+  const order = reqs.map((r, i) => ({ r, i })).sort((a, b) => a.r.t0 - b.r.t0 || a.i - b.i).map((x) => x.r);
+
+  // the margin never reaches past the content edge (a target hugging the edge is shown hugging it)
+  const cB = { x: [content.x, content.x + content.w], y: [content.y, content.y + content.h] };
+const span = (a, b, lo, size) => Math.min(cB[lo][1], Math.max(a.box[lo] + a.box[size], b.box[lo] + b.box[size]) + margin) - Math.max(cB[lo][0], Math.min(a.box[lo], b.box[lo]) - margin);
+  const proj = (c, r, lo, size, half) => clamp(c, Math.min(cB[lo][1], r.box[lo] + r.box[size] + margin) - half, Math.max(cB[lo][0], r.box[lo] - margin) + half);
+  const contentClamp = (c, half, cLo, cLen) => (2 * half >= cLen ? cLo + cLen / 2 : clamp(c, cLo + half, cLo + cLen - half));
+  function at(t) {
+    const b = base(t);
+    const act = [];
+    for (const r of order) { const w = reqWeight(r, t, ramp); if (w > 0) act.push({ r, w }); }
+    const Zb = zMin * b.z;
+    if (!act.length) return { cx: contentClamp(b.cx, sw / (2 * Zb), content.x, content.w), cy: contentClamp(b.cy, sh / (2 * Zb), content.y, content.h), z: b.z, capped: false };
+    let lz = Math.log(Zb);
+    for (let i = 0; i < act.length; i++) {
+      for (let j = i; j < act.length; j++) {
+        const A = act[i].r, B = act[j].r, w = Math.min(act[i].w, act[j].w);
+        const zc = Math.max(Math.min(Zlow, Zb), Math.min(sw / span(A, B, 'x', 'w'), sh / span(A, B, 'y', 'h')));
+        if (zc < Zb) lz = Math.min(lz, Math.log(Zb) + w * (Math.log(zc) - Math.log(Zb)));
+      }
+    }
+    const Z = Math.exp(lz), hw = sw / (2 * Z), hh = sh / (2 * Z);
+    let cx = contentClamp(b.cx, hw, content.x, content.w), cy = contentClamp(b.cy, hh, content.y, content.h);
+    for (const pw of [1, 4]) {
+      for (const { r, w } of act) {
+        const k = w ** pw;
+        cx += k * (proj(cx, r, 'x', 'w', hw) - cx);
+        cy += k * (proj(cy, r, 'y', 'h', hh) - cy);
+      }
+    }
+    // exact: the content first (its interval contains every in-content target's), then each window in force
+    cx = contentClamp(cx, hw, content.x, content.w); cy = contentClamp(cy, hh, content.y, content.h);
+    for (const { r, w } of act) if (w >= 1) { cx = proj(cx, r, 'x', 'w', hw); cy = proj(cy, r, 'y', 'h', hh); }
+    return { cx, cy, z: Z / zMin, capped: Z < Zb - 1e-6 };
+  }
+  return { at, reqs };
+}
+
+/** Does camera c (as targetCamera returns) show box b wholly (± eps CSS px)? */
+export function camShows(c, b, { sw, sh, zMin = 1 }, eps = 0.5) {
+  const Z = zMin * c.z, hw = sw / (2 * Z), hh = sh / (2 * Z);
+  return b.x >= c.cx - hw - eps && b.x + b.w <= c.cx + hw + eps && b.y >= c.cy - hh - eps && b.y + b.h <= c.cy + hh + eps;
+}
+
+/**
+ * A footnote wrapped into n balanced lines: the split (word boundaries) that minimises
+ * the widest line, preferring breaks after a sentence. width(text) → px. Returns lines.
+ */
+export function balanceLines(text, n, width) {
+  const words = text.split(' ');
+  if (n <= 1 || words.length < n) return [text];
+  let best = null;
+  const rec = (start, left, acc) => {
+    if (left === 1) {
+      const line = words.slice(start).join(' '), lines = [...acc, line];
+      const ws = lines.map(width), wmax = Math.max(...ws);
+      const bonus = lines.slice(0, -1).filter((l) => /[.:;]$/.test(l)).length * 0.04 * wmax;
+      const cost = wmax - bonus;
+      if (!best || cost < best.cost - 1e-9) best = { cost, lines };
+      return;
+    }
+    for (let i = start + 1; i <= words.length - (left - 1); i++) rec(i, left - 1, [...acc, words.slice(start, i).join(' ')]);
+  };
+  rec(0, n, []);
+  return best.lines;
+}
