@@ -29,7 +29,8 @@ for (const f of files) {
       sr = buf.readUInt32LE(off + 12);
       bits = buf.readUInt16LE(off + 22);
     } else if (id === 'data') {
-      dataOff = off + 8; dataLen = Math.min(sz, Math.max(0, buf.length - dataOff)); break;
+      dataOff = off + 8; dataLen = Math.min(sz, Math.max(0, buf.length - dataOff));
+      if (fmtFound) break;
     }
     off += 8 + sz + (sz % 2);
   }

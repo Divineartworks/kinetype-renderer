@@ -100,13 +100,24 @@ try {
   failures.push(`Schema validation failed: ${(e.stdout?.toString() || e.stderr?.toString() || e.message).trim()}`);
 }
 
-// 5. Inspect latest layout-qa.json if passed as env QA_FILE
+// 5. Inspect latest layout-qa.json if passed as env QA_FILE (fail-closed on missing/invalid file)
 const qaFile = process.env.QA_FILE;
-if (qaFile && fs.existsSync(qaFile)) {
-  const qa = JSON.parse(fs.readFileSync(qaFile, 'utf8'));
-  for (const c of qa.checks || qa.qa?.layout?.checks || []) {
-    if (c.status === 'fail') failures.push(`QA FAIL ${c.id}: ${c.detail}`);
-    else if (c.status === 'warn') warnings.push(`QA WARN ${c.id}: ${c.detail}`);
+if (qaFile) {
+  if (!fs.existsSync(qaFile)) {
+    failures.push(`QA_FILE not found: ${qaFile}`);
+  } else {
+    let qa;
+    try {
+      qa = JSON.parse(fs.readFileSync(qaFile, 'utf8'));
+    } catch (err) {
+      failures.push(`Invalid QA_FILE JSON: ${err.message}`);
+    }
+    if (qa && typeof qa === 'object') {
+      for (const c of qa.checks || qa.qa?.layout?.checks || []) {
+        if (c.status === 'fail') failures.push(`QA FAIL ${c.id}: ${c.detail}`);
+        else if (c.status === 'warn') warnings.push(`QA WARN ${c.id}: ${c.detail}`);
+      }
+    }
   }
 }
 
