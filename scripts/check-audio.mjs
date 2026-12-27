@@ -15,14 +15,16 @@ for (const f of files) {
     console.log(JSON.stringify({ file: f, status: 'FAIL', reason: 'not WAV' }));
     bad++; continue;
   }
-  let off = 12, sr = 48000, ch = 2, bits = 16, dataOff = -1, dataLen = 0;
+  let off = 12, fmtFound = false, fmtCode = 0, sr = 0, ch = 0, bits = 0, dataOff = -1, dataLen = 0;
   while (off + 8 <= buf.length) {
     const id = buf.toString('ascii', off, off + 4);
     const sz = buf.readUInt32LE(off + 4);
     if (id === 'fmt ') {
       if (sz < 16 || off + 8 + sz > buf.length) {
-        ch = 0; sr = 0; bits = 0; break;
+        fmtFound = false; fmtCode = 0; ch = 0; sr = 0; bits = 0; break;
       }
+      fmtFound = true;
+      fmtCode = buf.readUInt16LE(off + 8);
       ch = buf.readUInt16LE(off + 10);
       sr = buf.readUInt32LE(off + 12);
       bits = buf.readUInt16LE(off + 22);
@@ -31,8 +33,16 @@ for (const f of files) {
     }
     off += 8 + sz + (sz % 2);
   }
+  if (!fmtFound) {
+    console.log(JSON.stringify({ file: f, status: 'FAIL', reason: 'missing or truncated fmt chunk' }));
+    bad++; continue;
+  }
+  if (fmtCode !== 1) {
+    console.log(JSON.stringify({ file: f, status: 'FAIL', reason: `unsupported audioFormat=${fmtCode} (expected PCM=1)` }));
+    bad++; continue;
+  }
   if (dataOff < 0 || bits !== 16) {
-    console.log(JSON.stringify({ file: f, status: 'FAIL', reason: `unsupported bits=${bits}` }));
+    console.log(JSON.stringify({ file: f, status: 'FAIL', reason: dataOff < 0 ? 'missing data chunk' : `unsupported bits=${bits}` }));
     bad++; continue;
   }
   if (ch < 1 || ch > 32 || sr < 1) {
