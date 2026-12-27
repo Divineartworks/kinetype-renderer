@@ -274,6 +274,21 @@ function writeCube(lut, file) {
   fs.writeFileSync(file, lines.join('\n') + '\n');
 }
 
+/** Parse a cached window receipt safely; returns null on missing, corrupt, schema-less, or failed receipts. */
+export function readCachedReceipt(rc) {
+  if (!fs.existsSync(rc)) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(rc, 'utf8'));
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const status = parsed.verdict?.status;
+  if (typeof status !== 'string' || !status || status === 'fail') return null;
+  return parsed;
+}
+
 /** Hash of everything that decides how a window looks (templates + engine). */
 function codeHash() {
   const files = [];
@@ -484,8 +499,8 @@ export async function compose(planPath, o = {}) {
     const wdir = path.join(cache, `${w.id}-${key}`);
     const mp4 = path.join(wdir, `${w.id}.mp4`);
     const rc = path.join(wdir, 'receipt.json');
-    if (fs.existsSync(mp4) && fs.existsSync(rc) && JSON.parse(fs.readFileSync(rc, 'utf8')).verdict?.status !== 'fail') {
-      const cached = JSON.parse(fs.readFileSync(rc, 'utf8'));
+    const cached = fs.existsSync(mp4) ? readCachedReceipt(rc) : null;
+    if (cached) {
       w.clip = mp4; w.verdict = cached.verdict.status; w.cached = true; w.clean = cleanVerdictOfRender(cached);
       log(`window ${w.id}: cached (${w.verdict})`);
       continue;
