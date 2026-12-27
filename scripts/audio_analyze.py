@@ -10,6 +10,17 @@ import sys
 import numpy as np
 
 
+def _median_positive_step(beats):
+    """Median strictly positive inter-beat interval across finite sorted beats (0.0 if none)."""
+    b = np.sort(np.asarray(beats, dtype=float))
+    b = b[np.isfinite(b)]
+    if len(b) < 2:
+        return 0.0
+    d = np.diff(b)
+    d = d[np.isfinite(d) & (d > 0.0)]
+    return float(np.median(d)) if len(d) else 0.0
+
+
 def _grid_fit(beats, dur):
     """Robust steady-tempo fit with sub-frame period precision.
 
@@ -129,14 +140,15 @@ def analyze(path):
             downbeats = [t for i, t in zip(range(kmin, kmax + 1), fitted) if (i - ph) % 4 == 0]
         beats = fitted
         grid = {"bpm": round(60.0 / per, 4), "offset": round(fitted[0], 4), "inliers": round(frac, 3), "residual_ms": round(rms, 2)}
-    bpm = float(60.0 / np.median(np.diff(beats))) if len(beats) > 1 else 0.0
+    med_beat = _median_positive_step(beats)
+    bpm = float(60.0 / med_beat) if med_beat > 0.0 else 0.0
     # Beat salience: onset strength ON the beats vs half a beat off. A real beat
     # track sits on the energy (ratio well above 1); a wrong one does not.
     conf = None
-    if len(beats) > 4:
+    if len(beats) > 4 and med_beat > 0.0:
         def fr(ts):
             return np.clip(librosa.time_to_frames(np.asarray(ts), sr=sr, hop_length=hop), 0, len(env_full) - 1)
-        half = np.median(np.diff(beats)) / 2
+        half = med_beat / 2
         w = max(1, int(round(0.05 * sr / hop)))  # beats sit on the attack; the onset peak follows within ~50 ms
         def peak(ts):
             return np.array([env_full[i:i + w + 1].max() for i in fr(ts)])
