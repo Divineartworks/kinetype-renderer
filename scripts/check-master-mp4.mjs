@@ -207,15 +207,17 @@ export async function checkMasterMp4(filePath, opts = {}) {
   checks.decode = dec;
   if (!dec.ok) failures.push('decode_error');
 
-  const vDur = Number(v.duration ?? probe.data.format?.duration);
-  const aDur = a ? Number(a.duration ?? probe.data.format?.duration) : null;
+  const parseFiniteDur = (raw) => { const n = Number(raw); return Number.isFinite(n) && n >= 0 ? n : null; };
+  const fmtDur = parseFiniteDur(probe.data.format?.duration);
+  const vDur = parseFiniteDur(v.duration) ?? fmtDur;
+  const aDur = a ? (parseFiniteDur(a.duration) ?? fmtDur) : null;
   if (!noAudio) {
     if (!a) {
       checks.avSync = { ok: false, reason: 'missing_audio_stream' };
       failures.push('missing_audio');
     } else {
-      const skew = Number(Math.abs(vDur - aDur).toFixed(4));
-      checks.avSync = { ok: Number.isFinite(skew) && skew <= maxAvSkew, vDur, aDur, skew, maxAvSkew };
+      const skew = (vDur !== null && aDur !== null) ? Number(Math.abs(vDur - aDur).toFixed(4)) : NaN;
+      checks.avSync = { ok: Number.isFinite(skew) && skew <= maxAvSkew, vDur, aDur, skew: Number.isFinite(skew) ? skew : null, maxAvSkew };
       if (!checks.avSync.ok) failures.push('av_sync');
     }
   } else {

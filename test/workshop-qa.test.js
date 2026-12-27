@@ -85,6 +85,7 @@ test("make-bed-wav.mjs writes clean 48kHz stereo WAV (synth + --music stem) that
   assert.ok(res.rmsDb >= -24 && res.rmsDb <= -10, `expected mobile-audible RMS (-24..-10 dBFS), got ${res.rmsDb}`);
   assert.ok(res.peakDb <= -1.0, `expected safe peak ceiling <= -1.0 dBFS, got ${res.peakDb}`);
 
+  // --music stem mixing path: reuse clean generated WAV as input stem and verify output passes check-audio.mjs
   const mixedWav = path.join(tmp, "mixed.wav");
   execFileSync("node", ["scripts/make-bed-wav.mjs", "--spec", cfg, "--music", wav, "--out", mixedWav]);
   const mixRes = JSON.parse(execFileSync("node", ["scripts/check-audio.mjs", mixedWav], { encoding: "utf8" }));
@@ -173,7 +174,7 @@ test("brand-card, glass-ledger, split-flap wrapCols, and editorial-serif whole-w
   assert.match(bc, /w:\s*W - 2 \* mx/, "brand-card uses symmetric region width");
   const gl = fs.readFileSync("templates/glass-ledger/index.js", "utf8");
   assert.match(gl, /padL = vert \? Math\.round\(W \* \(ps \? 0\.115/, "glass-ledger padL symmetric");
-  assert.match(gl, /padR = vert \? Math\.round\(W \* \(ps \? 0\.115/, "glass-ledger padR symmetric");
+  assert.match(gl, /padR = vert \? Math\.round\(W \* 0\.115\)/, "glass-ledger padR clears vertical right-rail safe area");
   const es = fs.readFileSync("templates/editorial-serif/index.js", "utf8");
   assert.match(es, /const qSwap = K\.clamp\(K\.springStep\(t - tSwap/, "editorial-serif uses whole-word swap");
   const sf = fs.readFileSync("templates/split-flap/index.js", "utf8");
@@ -401,7 +402,7 @@ test("check-audio.mjs fails closed on 0-frame, 0-channel, 0-sample-rate, and tru
     ["zero_frames.wav", mkHdr(2, 48000, 16, 0), "empty audio"],
     ["zero_ch.wav", mkHdr(0, 48000, 16, 16), "invalid format"],
     ["zero_sr.wav", mkHdr(2, 0, 16, 16), "invalid format"],
-    ["trunc_fmt.wav", mkHdr(2, 48000, 16, 16, 8), "unsupported bits=0"],
+    ["trunc_fmt.wav", mkHdr(2, 48000, 16, 16, 8), "missing or truncated fmt chunk"],
   ];
   for (const [name, buf, want] of cases) {
     const fp = path.join(tmp, name);
@@ -457,4 +458,44 @@ test("make-bed-wav.mjs rejects invalid arpSubdiv and truncated fmt chunk cleanly
   const stemSpec = path.join(tmp, "stem.json");
   fs.writeFileSync(stemSpec, JSON.stringify({ dur: 1 }));
   assert.throws(() => execFileSync("node", ["scripts/make-bed-wav.mjs", "--spec", stemSpec, "--music", truncWav, "--out", path.join(tmp, "o2.wav")], { stdio: "pipe" }));
+});
+
+test("check-audio.mjs rejects non-PCM audioFormat, missing fmt chunk, and missing data chunk", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "kt-aud-fmt-"));
+  try {
+    const f3 = path.join(tmp, "float.wav");
+    const b = Buffer.alloc(44 + 80);
+    b.write("RIFF", 0); b.writeUInt32LE(36 + 80, 4); b.write("WAVE", 8);
+    b.write("fmt ", 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(3, 20); b.writeUInt16LE(2, 22);
+    b.writeUInt32LE(48000, 24); b.writeUInt32LE(48000 * 4, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34);
+    b.write("data", 36); b.writeUInt32LE(80, 40);
+    fs.writeFileSync(f3, b);
+    assert.throws(() => execFileSync("node", ["scripts/check-audio.mjs", f3], { stdio: "pipe" }), (err) => {
+      assert.match(err.stdout.toString(), /unsupported audioFormat=3/);
+      return true;
+    });
+
+    const nf = path.join(tmp, "nofmt.wav");
+    const b2 = Buffer.alloc(20 + 80);
+    b2.write("RIFF", 0); b2.writeUInt32LE(12 + 80, 4); b2.write("WAVE", 8);
+    b2.write("data", 12); b2.writeUInt32LE(80, 16);
+    fs.writeFileSync(nf, b2);
+    assert.throws(() => execFileSync("node", ["scripts/check-audio.mjs", nf], { stdio: "pipe" }), (err) => {
+      assert.match(err.stdout.toString(), /missing or truncated fmt chunk/);
+      return true;
+    });
+
+    const nd = path.join(tmp, "nodata.wav");
+    const b3 = Buffer.alloc(36);
+    b3.write("RIFF", 0); b3.writeUInt32LE(28, 4); b3.write("WAVE", 8);
+    b3.write("fmt ", 12); b3.writeUInt32LE(16, 16); b3.writeUInt16LE(1, 20); b3.writeUInt16LE(2, 22);
+    b3.writeUInt32LE(48000, 24); b3.writeUInt32LE(48000 * 4, 28); b3.writeUInt16LE(4, 32); b3.writeUInt16LE(16, 34);
+    fs.writeFileSync(nd, b3);
+    assert.throws(() => execFileSync("node", ["scripts/check-audio.mjs", nd], { stdio: "pipe" }), (err) => {
+      assert.match(err.stdout.toString(), /missing data chunk/);
+      return true;
+    });
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
