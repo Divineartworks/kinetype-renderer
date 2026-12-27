@@ -2,7 +2,7 @@
 // film can show cause → effect across devices with a visible story clock: the
 // fitter's phone sends, the owner's desktop receives. Each panel is a full
 // ui-demo-grade render of its capture (device frame, range + retime, its own
-// camera, cursor/tap, callouts, tracked fail-closed highlights) running on
+// camera, cursor/tap, callouts, D15 tracked fail-closed highlights) running on
 // its own clock (start offset; holds its first frame before, its last after).
 // The stage arranges devices by layout keyframes (solo / dual / triad in a row,
 // stack2 / stack3 in a column) and animates between them; the focus device is
@@ -173,7 +173,7 @@ export default {
         { at: 'office:priority', arrangement: 'dual', focus: 'office' },
       ],
       clock: { keys: [{ at: 0, time: '09:41' }, { at: 'office:priority', time: '09:42', roll: true }] },
-      connectors: [{ from: { panel: 'field', target: 'name' }, to: { panel: 'office', target: 'name' }, at: 2.5, dur: 0.8, hold: 0.8, label: 'Same project' }],
+      connectors: [{ from: { panel: 'field', target: 'name' }, to: { panel: 'office', target: 'name' }, at: 2.5, dur: 0.8, hold: 0.65, label: 'Same project' }],
       footnote: 'Demo data',
     },
   },
@@ -420,8 +420,8 @@ export default {
         }), p.view);
       } else keys = X.planCamera(p.evs, p.view, { lead: params.lead, linger: params.linger, returnGap: params.returnGap, duration: dur });
       p.cam = X.cameraTrack(keys, p.view, undefined, { breathe: params.breathe, duration: dur, fps });
-      p.camAt = (t) => p.cam.at(p.clock.localT(t));
-      p.capIdx = (t) => K.clamp(Math.floor(p.rt.toCapture(p.clock.localT(K.frameQuant(t, fps))) * p.cap.fps + 1e-6), 0, p.msrc.frames - 1);
+      p.camAt = (t) => p.cam.at(p.clock.local(t));
+      p.capIdx = (t) => K.clamp(Math.floor(p.rt.toCapture(p.clock.local(K.frameQuant(t, fps))) * p.cap.fps + 1e-6), 0, p.msrc.frames - 1);
       p.cursor = X.planCursor(p.evs, { seed: K.hash(ctx.seed, 'cursor', p.pi), bounds: { x: p.crop.x, y: p.crop.y, w: p.sw, h: p.sh }, start: (() => { const f = p.evs.find((e) => e.type === 'click' && e.point)?.point; return f ? { x: K.clamp(f.x - 0.2 * p.sw, p.crop.x + 0.14 * p.sw, p.crop.x + 0.86 * p.sw), y: K.clamp(f.y + 0.24 * p.sh, p.crop.y + 0.18 * p.sh, p.crop.y + 0.84 * p.sh) } : { x: p.crop.x + p.sw * 0.6, y: p.crop.y + p.sh * 0.66 }; })() });
       p.cursorSize = K.clamp(p.pc.cursor?.size ?? 1, 0.6, 2) * 24;
       p.masks = (p.pc.masks || []).map((mk) => ({ fill: mk.fill || null, box: { x: mk.x, y: mk.y, w: mk.w, h: mk.h }, f0: mk.from != null ? Math.round(X.captureTime(p.cap, mk.from) * p.cap.fps) : -Infinity, f1: mk.to != null ? Math.round(X.captureTime(p.cap, mk.to) * p.cap.fps) : Infinity }));
@@ -822,7 +822,7 @@ export default {
       // cursor / touch / ripples (capture CSS px through the composed map, clipped to the screen)
       // pointer feedback belongs to the device in focus (on the others it is noise)
       if (p.showCursor && p.clock.running(t) && T.focus > 0.01) {
-        const lt = p.clock.localT(t), z = mp.K / (T.k * p.zMin);
+        const lt = p.clock.local(t), z = mp.K / (T.k * p.zMin);
         const k = 1 / Math.sqrt(z);
         g.save();
         g.globalAlpha = a * T.focus;
@@ -833,7 +833,7 @@ export default {
         X.drawRipples(g, lt, k, p.cursor, p.evs, { accent: P.accent, touch: p.touch });
         if (!p.touch) {
           const c = p.cursor.at(lt);
-          if (c.alpha > 0.001) { g.globalAlpha = a * T.focus * c.alpha; X.drawCursorArrow(g, c.x, c.y, p.cursorSize * k, p.cursor.at(p.clock.localT(K.frameQuant(t, fps))).press, { ink: P.ink, paper: P.paper, s: T.k * p.zMin }); }
+          if (c.alpha > 0.001) { g.globalAlpha = a * T.focus * c.alpha; X.drawCursorArrow(g, c.x, c.y, p.cursorSize * k, p.cursor.at(p.clock.local(K.frameQuant(t, fps))).press, { ink: P.ink, paper: P.paper, s: T.k * p.zMin }); }
         }
         g.restore();
       }
@@ -1004,7 +1004,7 @@ export default {
       samplesHint(t) {
         const st = stateAt(t);
         let v = 0;
-        for (const p of PN.values()) if (st[p.id].alpha > 0.002) v = Math.max(v, (p.cam.speed(p.clock.localT(t)) * st[p.id].k * p.zMin) / fps);
+        for (const p of PN.values()) if (st[p.id].alpha > 0.002) v = Math.max(v, (p.cam.speed(p.clock.local(t)) * st[p.id].k * p.zMin) / fps);
         if (LT.moving(t)) {
           const a = stateAt(t - 1 / fps);
           for (const id of ids) v = Math.max(v, Math.hypot(st[id].x - a[id].x, st[id].y - a[id].y) + Math.abs(Math.log(st[id].k / a[id].k)) * W * 0.4);
