@@ -18,5 +18,8 @@
     ],
     "footer": "AI VIDEO FIELD GUIDE — EP. 12"
   },
-  "name": "swiss-grid-vertical"
+  "name": "swiss-grid-vertical",
+  "rules": {
+    "phoneSafeArea": "fail"
+  }
 }

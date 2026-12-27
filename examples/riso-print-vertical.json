@@ -16,5 +16,8 @@
       "EDITION OF 100"
     ],
     "issue": "07"
+  },
+  "rules": {
+    "phoneSafeArea": "fail"
   }
 }
