@@ -32,13 +32,29 @@ export function autoExposure(file, duration) {
 
 /** Accept a transcript in any of the shapes the owner's tools produce:
  *  [{text,start,end}], {words:[…]} (kinetype-transcript/v2) or {segments:[{words}]}. */
+function parseFiniteTime(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'string' && v.trim() !== '') {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
 export function loadWords(file) {
   const j = JSON.parse(fs.readFileSync(file, 'utf8'));
   const list = Array.isArray(j) ? j : j.words || (j.segments || []).flatMap((s) => s.words || []);
-  const words = list
-    .filter((w) => w && typeof w.text === 'string' && Number.isFinite(+w.start) && (!w.type || w.type === 'word'))
-    .map((w) => ({ text: w.text.trim(), start: +(+w.start).toFixed(3), end: +(+(w.end ?? +w.start + 0.3)).toFixed(3) }))
-    .filter((w) => w.text);
+  const words = [];
+  for (const w of list) {
+    if (!w || typeof w.text !== 'string' || (w.type && w.type !== 'word')) continue;
+    const text = w.text.trim();
+    if (!text) continue;
+    const start = parseFiniteTime(w.start);
+    if (start === null || start < 0) continue;
+    const end = (w.end === undefined || w.end === null) ? start + 0.3 : parseFiniteTime(w.end);
+    if (end === null || end < start) continue;
+    words.push({ text, start: +start.toFixed(3), end: +end.toFixed(3) });
+  }
   if (!words.length) throw new Error(`${file}: no timed words found (expected [{text,start,end}], {words}, or {segments:[{words}]})`);
   return words;
 }
