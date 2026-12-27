@@ -14,7 +14,7 @@ test('python scripts compile cleanly and guard silence/tiny-image edge cases', (
 
   const aa = readFileSync('scripts/audio_analyze.py', 'utf8');
   assert.match(aa, /peak_rms\s*=\s*float\(np\.max\(rms_e\)\)\s*if\s*len\(rms_e\)\s*else\s*0\.0/);
-  assert.match(aa, /ref=max\(peak_rms,\s*1e-9\)/);
+  assert.match(aa, /if\s+peak_rms\s*<=\s*1e-9:[\s\S]*np\.zeros\(len\(rms_e\)/);
 
   // Execute the exact dimension math for 1x1 and 1x2000 inputs
   const mathCheck = spawnSync('python3', ['-c', `
