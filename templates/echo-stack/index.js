@@ -225,7 +225,7 @@ export default {
       const sizes = lns.map((l) => K.fitSize(fD, l, IW, { tracking: tr }));
       const capK = fD.capHeight / fD.upm;
       const totalH = sizes.reduce((a, z) => a + z * capK, 0) * (1 + gapK) - sizes[0] * capK * gapK;
-      const f = Math.min(1, (H * (ctx.aspect === 'vertical' ? 0.66 : 0.58)) / totalH);
+      const f = Math.min(1, (H * (ctx.aspect === 'vertical' ? 0.58 : 0.58)) / totalH);
       const minSize = Math.min(...sizes) * f;
       if (!best || minSize > best.minSize * 1.05) best = { minSize, lns, sizes: sizes.map((z) => z * f) };
     }
@@ -238,7 +238,20 @@ export default {
     const ruleH = Math.max(6, Math.round(lockRuns[0].capPx * 0.09));
     const subGap = Math.round(lockRuns[0].capPx * 0.34);
     const blockH = K.stackHeight(lockRuns, lGap) + (subRun ? ruleH + subGap * 2 + subRun.capPx : 0);
-    const lBases = K.stackInk(lockRuns, { top: K.snap(cy - blockH / 2, 8), gap: lGap });
+    const lockTop = K.snap(cy - blockH / 2, 8);
+    let lBases = K.stackInk(lockRuns, { top: lockTop, gap: lGap });
+    if (ctx.aspect === 'vertical' && subRun) {
+      const safeTop = Math.ceil(H * 0.098);
+      const safeBot = Math.floor(H * 0.845);
+      const lastB = lBases[lBases.length - 1];
+      const estRuleY = lastB + Math.max(subGap, Math.round(lockRuns[lockRuns.length - 1].inkBottom + subGap * 0.45));
+      const estSubBase = estRuleY + ruleH + subGap + subRun.capPx;
+      const estSubBot = estSubBase + (subRun.inkBottom || 0);
+      if (estSubBot > safeBot) {
+        const shift = Math.min(Math.max(0, lockTop - safeTop), estSubBot - safeBot);
+        lBases = lBases.map((b) => b - shift);
+      }
+    }
     const lX = (run) => cx - (run.inkLeft + run.inkRight) / 2;
     const lastBase = lBases[lBases.length - 1];
     const blockW = Math.max(...lockRuns.map((r) => r.inkWidth));
