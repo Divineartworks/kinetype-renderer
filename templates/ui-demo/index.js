@@ -50,7 +50,7 @@ export default {
       properties: {
         capture: { type: 'string', description: 'spec.media id of the capture (or content.session for several devices)' },
         session: {
-          type: 'object', additionalProperties: false, required: ['devices'], description: 'real mode: several native recordings on one session clock',
+          type: 'object', additionalProperties: false, required: ['devices'], description: 'real mode (D22): several native recordings on one session clock',
           properties: {
             devices: { type: 'array', minItems: 1, maxItems: 4, items: { type: 'object', additionalProperties: false, required: ['id', 'capture'], properties: { id: { type: 'string', pattern: '^[a-z0-9][a-z0-9_-]*$' }, capture: { type: 'string' }, label: { type: 'string', maxLength: 24 }, sessionOffset: { type: 'number' }, cropTop: { type: 'number', minimum: 0, description: 'full-bleed: video px from the top never shown (OS status bar + browser toolbar)' } } } },
             clock: { type: 'string', pattern: '^\\d{1,2}:\\d{2}(:\\d{2})?$', description: 'wall time at session second 0 (shared clock chip)' },
@@ -71,7 +71,7 @@ export default {
         urlLabel: { type: 'string', maxLength: 48 },
         range: { type: 'object', additionalProperties: false, properties: { from: { type: REF }, to: { type: REF } } },
         retime: {
-          description: '"auto" (real mode: auto pace) | {mode: "auto", overrides: [...]} | [{from,to,speed} | {at,hold}] (freeze just before at); capture clock',
+          description: '"auto" (real mode: auto pace, D22) | {mode: "auto", overrides: [...]} | [{from,to,speed} | {at,hold}] (freeze just before at); capture clock',
           oneOf: [
             { const: 'auto' },
             { type: 'object', additionalProperties: false, properties: { mode: { const: 'auto' }, overrides: RETIME_LIST } },
@@ -107,7 +107,7 @@ export default {
         fill: { type: 'number' }, padding: { type: 'number' }, linger: { type: 'number' }, returnGap: { type: 'number' },
         windowScale: { type: ['number', 'null'] }, bandBottom: { type: 'number', minimum: 0, maximum: 0.4, description: 'Fraction of the frame height kept free at the bottom for an external caption band: the stage (window, camera, callouts) is laid out in the remaining height, centred in it. Default 0.' }, footnoteBand: { type: ['boolean', 'null'], description: 'Default null = auto: a footnote reserves its own band under the stage so the chip never covers captured content; false = overlay bottom-left; true = ' + 'With bandBottom > 0: place the footnote chip inside that free band (vertically centred, same left margin) so it never covers the captured UI. Default false: chip bottom-left over the stage.' }, grain: { type: 'number' }, falloff: { type: 'number' }, radius: { type: 'number' }, calloutScale: { type: 'number' }, breathe: { type: 'number', description: 'legacy; the larger of breathe and drift applies' }, drift: { type: 'number', minimum: 0, maximum: 0.2, description: 'Slow ease push-in kept during any camera hold longer than ~2.5 s: up to this fraction of the shot zoom (default 0.05), about the focus/ring centre, never past zoomMax. 0 = off (a hold longer than 5 s then fails the static-hold check).' },
         ground: { enum: ['light', 'night', null] },
-        phone: { enum: ['slab', 'glass', 'silver'], description: 'real mode, 16:9 / split: the device look' },
+        phone: { enum: ['slab', 'glass', 'silver'], description: 'real mode, 16:9 / split: the device look (D22)' },
         side: { type: 'number', minimum: 0, maximum: 0.5, description: 'real mode 16:9: width fraction kept for captions right of the phone (default 0.36 when captions exist)' },
         textCss: { type: 'number', description: 'real mode: CSS px of the UI body text the narration refers to (legibility, default 16)' },
         legibility: { type: 'number', description: 'real mode: min rendered UI text px (default 18)' },
@@ -142,7 +142,7 @@ export default {
     const unit = Math.min(W, H) / 1080;
     const vert = ctx.aspect === 'vertical';
     const hub = ctx.media;
-    // real mode: native recordings (C2 v2) or a multi-device session
+    // real mode (D22): native recordings (C2 v2) or a multi-device session
     if (C.session || C.edit || C.frame === 'none' || C.retime === 'auto' || C.retime?.mode === 'auto' || (C.capture && hub?.src?.[C.capture]?.kind === 'capture' && isReal(hub.src[C.capture].capture))) return buildReal(ctx);
     const id = C.capture;
     if (!id) throw new Error('ui-demo: content.capture (one recording) or content.session (several devices) is required');
@@ -271,7 +271,15 @@ export default {
     const night = params.ground ? params.ground === 'night' : K.luminance(P.night) < 0.18;
     const plate = night ? P.paper : P.ink, plateInk = night ? P.ink : P.paper;
     const cCap = (vert ? 30 : 23) * unit * K.clamp(params.calloutScale, 0.6, 1.6);
-    const safe = { x: ctx.grid.margin * 0.75, y: ctx.grid.margin * 0.75, w: W - ctx.grid.margin * 1.5, h: Hs - ctx.grid.margin * 1.5 };
+    const safe = vert
+      ? (() => {
+          const sl = Math.max(ctx.grid.margin * 0.75, Math.ceil(W * 0.062));
+          const sr = Math.max(ctx.grid.margin * 0.75, Math.ceil(W * 0.112));
+          const st = Math.max(ctx.grid.margin * 0.75, Math.ceil(H * 0.096));
+          const sb = Math.max(ctx.grid.margin * 0.75, Math.ceil(H * 0.151));
+          return { x: sl, y: st, w: W - sl - sr, h: Math.min(Hs, H - sb) - st };
+        })()
+      : { x: ctx.grid.margin * 0.75, y: ctx.grid.margin * 0.75, w: W - ctx.grid.margin * 1.5, h: Hs - ctx.grid.margin * 1.5 };
     const callouts = coIn.map((ci, i) => {
       const { co, box: box0 } = ci;
       const { t0, tEnd } = coTimes[i];
