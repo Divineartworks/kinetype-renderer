@@ -139,7 +139,7 @@ export default {
     const areaTop = Math.max(barH + 24 * unit, vertical && params.platformSafe ? H * 0.14 : M);
     const areaBot = Math.min(H - barH - 24 * unit, vertical && params.platformSafe ? H * 0.68 : H - M);
     // a cinematic measure: long lines break in two rather than running wall to wall
-    const maxW = pillar ? W - 2 * pillar - 2 * M : W / H > 1.2 ? W * 0.68 : W - 2 * M;
+    const maxW = pillar ? W - 2 * pillar - 2 * M : W / H > 1.2 ? W * 0.68 : vertical ? Math.min(W - 2 * M, W - 2 * Math.ceil(W * 0.115)) : W - 2 * M;
 
     // ── layout: words shaped individually (roman / italic), balanced lines ──
     function layout(line, size) {
