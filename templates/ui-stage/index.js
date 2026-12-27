@@ -43,7 +43,7 @@ export default {
   params: {
     transition: 0.6, unfocusScale: 0.68, focusBoost: null, dimUnfocused: 0.3, blurUnfocused: 0, connectorLabels: 'caption', gap: 64,
     zoomMax: null, fill: 0.6, padding: 44, lead: 0.42, linger: 0.75, returnGap: 2.5, breathe: 0.012,
-    legibility: 14, cssText: 14, autoHold: true, tail: 0.5,
+    legibility: 14, cssText: 14, autoHold: true, tail: 0.5, deviceMargin: 0.04, soloDesktopWidth: 0.9, targetMargin: 12,
     bandBottom: 0, grain: 0.03, falloff: 0.55, radius: 12, calloutScale: 1, clockScale: 1, ground: null,
   },
   schema: {
@@ -81,6 +81,7 @@ export default {
               },
               cssText: { type: 'number', minimum: 8, maximum: 24, description: 'this capture\'s body text size in CSS px (default params.cssText = 14); the legibility floor is measured on it' },
               legible: { type: 'boolean', description: 'false: no legibility zoom floor for this panel (default true when it is ever the focus)' },
+              legibility: { type: 'number', minimum: 0, maximum: 40, description: 'this panel\'s legibility floor (px at a 1080-px short side; default params.legibility)' },
               callouts: {
                 type: 'array', maxItems: 8,
                 items: {
@@ -145,7 +146,10 @@ export default {
         gap: { type: 'number', minimum: 0 },
         zoomMax: { type: ['number', 'null'] },
         fill: { type: 'number' }, padding: { type: 'number' }, lead: { type: 'number' }, linger: { type: 'number' }, returnGap: { type: 'number' }, breathe: { type: 'number' },
-        legibility: { type: 'number', minimum: 0, maximum: 40, description: 'focus panel body text ≥ this many px (at a 1080-px short side); 0 disables' },
+        legibility: { type: 'number', minimum: 0, maximum: 40, description: 'focus panel body text ≥ this many px (at a 1080-px short side) whenever the panel\'s scheduled targets (callouts, connector endpoints) still fit on its screen; 0 disables' },
+        deviceMargin: { type: 'number', minimum: 0.02, maximum: 0.1, description: 'devices keep this fraction of the short side from the frame edge (labels and footnote stay inside it)' },
+        soloDesktopWidth: { type: 'number', minimum: 0.6, maximum: 0.96, description: 'a browser panel that is only ever shown solo (16:9, no crop) gets a wider screen (its bottom is reached by the camera) so the window is this fraction of the frame width' },
+        targetMargin: { type: 'number', minimum: 0, maximum: 48, description: 'CSS px kept between a scheduled target and the screen edge by the target-aware zoom' },
         cssText: { type: 'number', minimum: 8, maximum: 24, description: 'the captured app\'s body text size, CSS px' },
         autoHold: { type: 'boolean' }, tail: { type: 'number', minimum: 0, maximum: 4 },
         bandBottom: { type: 'number', minimum: 0, maximum: 0.4, description: 'fraction of the frame height kept free at the bottom for a caption band (9:16)' },
@@ -208,35 +212,31 @@ export default {
       const textW = cellW * 4 + colon.advance;
       chip = { cap: cc, size, cellW, colon, h, padX, icon, w: Math.round(padX + icon + cc * 0.5 + textW + padX), x: m, y: top };
     }
-    let foot = null;
+    // footnote variants: 1–3 balanced lines, bottom-left or bottom-right (16:9). Qualifiers are
+    // claims' small print: ≥ 22 px cap at 1080 (legible at play speed), on their own plate. The
+    // variant that leaves the devices the most room is chosen once the layout keys are known.
+    const footVars = [];
     if (C.footnote) {
-      // qualifiers are claims' small print: ≥ 22 px cap at 1080 (legible at play speed), on their
-      // own plate; a long one (≤ 120 chars, e.g. demo-data + legal source) wraps to two balanced lines,
-      // breaking after a sentence when that is nearly as balanced
       const fCap = Math.round(22 * unit), size = capSize(fU, fCap);
       const shape = (tx) => K.shape(fU, tx, { size, tracking: 0, kerning: 'metric' });
       const maxW = W - 2 * m - fCap * 1.8;
-      let lines = [C.footnote];
       const one = shape(C.footnote);
-      if (one.advance > Math.min(maxW, W * (vert ? 0.9 : 0.62))) {
-        const words = C.footnote.split(' ');
-        let best = null;
-        for (let i = 1; i < words.length; i++) {
-          const a = words.slice(0, i).join(' '), b = words.slice(i).join(' ');
-          const wa = shape(a).advance, wb = shape(b).advance, wmax = Math.max(wa, wb);
-          const cost = wmax - (/[.:;]$/.test(a) ? 0.12 * one.advance : 0) + (wmax > maxW ? 1e6 : 0);
-          if (!best || cost < best.cost) best = { cost, lines: [a, b] };
-        }
-        lines = best.lines;
+      // the classic choice (one line when short, else two) wins ties
+      const classic = one.advance > Math.min(maxW, W * (vert ? 0.9 : 0.62)) ? 2 : 1;
+      for (const n of [1, 2, 3]) {
+        if (n === 1 && one.advance > maxW) continue;
+        const lines = n === 1 ? [C.footnote] : S.balanceLines(C.footnote, n, (tx) => shape(tx).advance);
+        if (lines.length !== n) continue;
+        const runs = lines.map(shape), lead = Math.round(fCap * 1.75);
+        const padX = fCap * 0.9, h = Math.round(fCap * 2.4 + lead * (runs.length - 1));
+        const w = Math.round(Math.max(...runs.map((r) => r.advance)) + padX * 2);
+        if (w > W - 2 * m + 1) continue;
+        for (const side of vert ? ['left'] : ['left', 'right']) footVars.push({ runs, x: side === 'left' ? m : W - m - w, y: Hs - m - h, w, h, padX, cap: fCap, lead, r: runs.length > 1 ? Math.round(fCap * 0.9) : h / 2, side, n, pref: (n === classic ? 0 : 1 + Math.abs(n - classic)) + (side === 'left' ? 0 : 0.5) });
       }
-      const runs = lines.map(shape), lead = Math.round(fCap * 1.75);
-      const padX = fCap * 0.9, h = Math.round(fCap * 2.4 + lead * (runs.length - 1));
-      const w = Math.round(Math.max(...runs.map((r) => r.advance)) + padX * 2);
-      if (w > W - 2 * m + 1) qa.warn(`footnote is wider than the frame even on two lines (${w}px)`);
-      foot = { runs, x: m, y: Hs - m - h, w, h, padX, cap: fCap, lead, r: runs.length > 1 ? Math.round(fCap * 0.9) : h / 2 };
+      if (!footVars.length) qa.warn('footnote is wider than the frame even on three lines');
     }
     const lblCap = Math.round((vert ? 21 : 19) * unit);
-    const lblGap = Math.round(lblCap * 1.5);
+    const lblGap = Math.round(lblCap * 0.9);
     const anyLabel = C.panels.some((p) => p.label);
     const labelH = anyLabel ? lblGap + lblCap : 0;
     // story caption (connector labels): beside the clock chip, or under it when the row is too narrow
@@ -251,22 +251,32 @@ export default {
       if (x + wMax > W - m) { x = chip ? chip.x : m; y = chip ? chip.y + chip.h + Math.round(10 * unit) : top; }
       cap0 = { cc, size, padX, dot, h, x, y, wMax };
     }
-    // the device area: as tall as possible; the clock chip (top-left) and the footnote
-    // (bottom-left) only take a band when a device would otherwise run into them
-    const areaTop = Math.max(chip ? chip.y + chip.h + Math.round(m * 0.8) : top, cap0 ? cap0.y + cap0.h + Math.round(m * 0.8) : top), areaBottom = foot ? foot.y - Math.round(m * 0.45) : Hs - m;
-    // candidates: full height; below the clock band; above the footnote band; both; and a column
-    // beside the clock/caption (alone or above the footnote band). The clear-test below decides.
-    const colL = Math.round(Math.max(chip ? chip.x + chip.w : 0, cap0 && cap0.y === (chip ? chip.y : top) && !chip ? cap0.x + cap0.wMax : 0) + m * 0.5);
-    const footTop = foot ? foot.y - Math.round(m * 0.45) : Hs - m;
-    const areas = [
-      { x: m, y: top, w: W - 2 * m, h: Hs - m - top },
-      ...(chip || cap0 ? [{ x: m, y: areaTop, w: W - 2 * m, h: Hs - m - areaTop }] : []),
-      ...(foot ? [{ x: m, y: top, w: W - 2 * m, h: footTop - top }] : []),
-      ...((chip || cap0) && foot ? [{ x: m, y: areaTop, w: W - 2 * m, h: footTop - areaTop }] : []),
-      ...(chip ? [{ x: colL, y: top, w: W - m - colL, h: Hs - m - top }] : []),
-      ...(chip && foot ? [{ x: colL, y: top, w: W - m - colL, h: footTop - top }] : []),
-    ];
-    const keepOut = [...(chip ? [{ x: chip.x, y: chip.y, w: chip.w, h: chip.h }] : []), ...(foot ? [{ x: foot.x, y: foot.y, w: foot.w, h: foot.h }] : []), ...(cap0 ? [{ x: cap0.x, y: cap0.y, w: cap0.wMax, h: cap0.h }] : [])];
+    // the device area: as tall as possible (devices keep params.deviceMargin of the short side from
+    // the edge; text — clock, labels, footnote — keeps the larger text margin m); the clock chip
+    // (top-left) and the footnote only take a band when a device would otherwise run into them
+    const md = vert ? m : Math.round(Math.min(W, H) * K.clamp(params.deviceMargin ?? 0.04, 0.02, 0.1));
+    const topD = vert ? top : md;
+    const zonesFor = (foot) => {
+      const areaTop = Math.max(chip ? chip.y + chip.h + Math.round(m * 0.8) : topD, cap0 ? cap0.y + cap0.h + Math.round(m * 0.8) : topD);
+      // candidates: full height; below the clock band; above the footnote band; both; and a column
+      // beside the clock/caption (alone or above the footnote band). The clear-test decides.
+      const colL = Math.round(Math.max(chip ? chip.x + chip.w : 0, cap0 && cap0.y === (chip ? chip.y : top) && !chip ? cap0.x + cap0.wMax : 0) + m * 0.5);
+      const footTop = foot ? foot.y - Math.round(m * 0.45) : Hs - md;
+      const areas = [
+        { x: md, y: topD, w: W - 2 * md, h: Hs - md - topD },
+        ...(chip || cap0 ? [{ x: md, y: areaTop, w: W - 2 * md, h: Hs - md - areaTop }] : []),
+        ...(foot ? [{ x: md, y: topD, w: W - 2 * md, h: footTop - topD }] : []),
+        ...((chip || cap0) && foot ? [{ x: md, y: areaTop, w: W - 2 * md, h: footTop - areaTop }] : []),
+        ...(chip ? [{ x: colL, y: topD, w: W - md - colL, h: Hs - md - topD }] : []),
+        ...(chip && foot ? [{ x: colL, y: topD, w: W - md - colL, h: footTop - topD }] : []),
+        // beside the footnote (it sits in a bottom corner): the devices keep the full height on the other side
+        ...(foot && !vert ? [foot.side === 'left' ? { x: foot.x + foot.w + Math.round(m * 0.5), y: topD, w: W - md - foot.x - foot.w - Math.round(m * 0.5), h: Hs - md - topD } : { x: md, y: topD, w: foot.x - Math.round(m * 0.5) - md, h: Hs - md - topD }] : []),
+        ...(foot && !vert && (chip || cap0) && foot.side === 'left' ? [{ x: Math.max(colL, foot.x + foot.w + Math.round(m * 0.5)), y: topD, w: W - md - Math.max(colL, foot.x + foot.w + Math.round(m * 0.5)), h: Hs - md - topD }] : []),
+      ];
+      const keepOut = [...(chip ? [{ x: chip.x, y: chip.y, w: chip.w, h: chip.h }] : []), ...(foot ? [{ x: foot.x, y: foot.y, w: foot.w, h: foot.h }] : []), ...(cap0 ? [{ x: cap0.x, y: cap0.y, w: cap0.wMax, h: cap0.h }] : [])];
+      return { areas, keepOut, footTop, areaTop };
+    };
+    let foot = null, areas = null, keepOut = null, place = null;
 
     // ───────── panels ─────────
     const ids = C.panels.map((p) => p.id);
@@ -325,6 +335,7 @@ export default {
     const defArr = N === 1 ? 'solo' : vert ? (N === 2 ? 'stack2' : 'split3') : N === 2 ? 'dual' : 'triad';
     const lkeys = (C.layout || [{ at: 0, arrangement: defArr, focus: ids[0] }]).map((k, i) => {
       const need = S.ARRANGEMENTS[k.arrangement].n;
+      if (vert && k.arrangement === 'triad') throw new Error(`ui-stage: layout ${i + 1} "triad" is 16:9 only — three devices in one row are unreadable in 9:16; use split3 / split3b or a sequence of solo/dual beats`);
       const pids = k.panels || (k.arrangement === 'solo' && k.focus ? [k.focus] : ids.slice(0, need));
       if (pids.length !== need) throw new Error(`ui-stage: layout ${i + 1} "${k.arrangement}" shows ${need} panel(s), got ${pids.length} (${pids.join(', ')}) — list them in "panels"`);
       for (const id of pids) panel(id, `layout ${i + 1}`);
@@ -333,35 +344,66 @@ export default {
       return { t: i === 0 ? Math.max(0, ft(k.at)) : ft(k.at), arrangement: k.arrangement, focus, panels: pids, dur: i === 0 ? 0 : K.clamp(k.transition ?? params.transition, 0, 0.8) };
     });
     if (lkeys[0].t > 1e-6) { qa.note(`layout 1 at ${lkeys[0].t.toFixed(2)}s is the opening state (shown from 0)`); lkeys[0].t = 0; }
-    const frames = Object.fromEntries([...PN.values()].map((p) => [p.id, p.fr]));
-    const placeCache = new Map();
-    const place = (k) => {
-      const key = `${k.arrangement}|${k.focus}|${k.panels.join(',')}`;
-      if (!placeCache.has(key)) {
-        const items = k.panels.map((id) => ({ id, frame: frames[id], labelH, maxK: 1.15 * PN.get(id).dsf }));
-        // a single row: the others give way to the focus (down to half their fit); stacked rows
-        // share the height, so there the others keep their rho and everything scales together
-        const multi = S.ARRANGEMENTS[k.arrangement].rows.length > 1, rho = K.clamp(params.unfocusScale, 0.4, 1);
-        const opts = { gap: params.gap * unit, rho, minRho: multi ? rho : 0.5, boost: params.focusBoost != null ? K.clamp(params.focusBoost, 1, 3) : multi ? 1.25 : 1.6 };
-        // the candidate area that keeps everything clear and gives the FOCUS device the most size
-        let best = null, bestK = -1;
-        for (const a of areas) {
-          if (a.w < 200 * unit || a.h < 200 * unit) continue; // a candidate squeezed out by a wide footnote/caption
-          let pl;
-          try { pl = S.arrange(k.arrangement, items, k.focus, a, opts); } catch { continue; }
-          const clear = [...pl.entries()].every(([id, T]) => { const r = S.frameOut(T, frames[id]); const rl = { x: r.x, y: r.y, w: r.w, h: r.h + labelH }; return keepOut.every((z) => !S.rectsOverlap(rl, X.pad(z, m * 0.4))); });
-          // size of the focus device, discounted for an off-centre composition (a centred frame is
-          // worth ~ a quarter of the offset fraction in focus size)
-          const rs = [...pl.entries()].map(([id, T]) => S.frameOut(T, frames[id]));
-          const cx = (Math.min(...rs.map((r) => r.x)) + Math.max(...rs.map((r) => r.x + r.w))) / 2;
-          const score = pl.get(k.focus).k * (1 - 0.25 * Math.abs(cx - W / 2) / (W / 2));
-          if (clear && score > bestK + 1e-9) { best = pl; bestK = score; }
-        }
-        best = best || areas.length && S.arrange(k.arrangement, items, k.focus, areas[areas.length - 1], opts);
-        placeCache.set(key, best);
+    // a desktop shown only solo (16:9, no crop): a wider screen than its viewport's aspect, so the
+    // window spans params.soloDesktopWidth of the frame; the camera reaches the rest (top first)
+    if (!vert) {
+      const fv0 = footVars.length ? footVars.reduce((x, y) => (y.h < x.h ? y : x)) : null, z0 = zonesFor(fv0);
+      const availH = (fv0 ? z0.footTop : Hs - md) - (chip || cap0 ? z0.areaTop : topD) - labelH;
+      for (const p of PN.values()) {
+        if (p.kind !== 'browser' || p.pc.crop) continue;
+        const keysIn = lkeys.filter((k) => k.panels.includes(p.id));
+        if (!keysIn.length || keysIn.some((k) => k.arrangement !== 'solo')) continue;
+        const kT = (K.clamp(params.soloDesktopWidth ?? 0.9, 0.6, 0.96) * W) / p.fr.w;
+        const sh = Math.floor(Math.min(p.crop.h, availH / kT - (p.fr.h - p.crop.h)));
+        if (sh >= p.crop.h - 1 || sh < 0.5 * p.crop.h) continue;
+        qa.note(`${p.id}: solo desktop screen ${p.sw}×${p.sh} → ${p.sw}×${sh} CSS px (window ${Math.round(p.fr.w * kT)} px wide = ${Math.round(100 * p.fr.w * kT / W)} % of the frame; the camera shows the rest of the ${p.crop.w}×${p.crop.h} viewport)`);
+        p.sh = sh; p.fr = X.frameRect(p.kind, p.sw, sh);
       }
-      return placeCache.get(key);
+    }
+    const frames = Object.fromEntries([...PN.values()].map((p) => [p.id, p.fr]));
+    const makePlace = ({ areas, keepOut }) => {
+      const placeCache = new Map();
+      return (k) => {
+        const key = `${k.arrangement}|${k.focus}|${k.panels.join(',')}`;
+        if (!placeCache.has(key)) {
+          const items = k.panels.map((id) => ({ id, frame: frames[id], labelH, maxK: 1.15 * PN.get(id).dsf }));
+          // a single row: the others give way to the focus (down to half their fit); stacked rows
+          // share the height, so there the others keep their rho and everything scales together
+          const multi = S.ARRANGEMENTS[k.arrangement].rows.length > 1, rho = K.clamp(params.unfocusScale, 0.4, 1);
+          const opts = { gap: params.gap * unit, rho, minRho: multi ? rho : 0.5, boost: params.focusBoost != null ? K.clamp(params.focusBoost, 1, 3) : multi ? 1.25 : 1.6 };
+          // the candidate area that keeps everything clear and gives the FOCUS device the most size
+          let best = null, bestK = -1;
+          for (const a of areas) {
+            if (a.w < 200 * unit || a.h < 200 * unit) continue; // a candidate squeezed out by a wide footnote/caption
+            let pl;
+            try { pl = S.arrange(k.arrangement, items, k.focus, a, opts); } catch { continue; }
+            const clear = [...pl.entries()].every(([id, T]) => { const r = S.frameOut(T, frames[id]); const rl = { x: r.x, y: r.y, w: r.w, h: r.h + labelH }; return keepOut.every((z) => !S.rectsOverlap(rl, X.pad(z, m * 0.4))); });
+            // size of the focus device, discounted for an off-centre composition (a centred frame is
+            // worth ~ a quarter of the offset fraction in focus size)
+            const rs = [...pl.entries()].map(([id, T]) => S.frameOut(T, frames[id]));
+            const cx = (Math.min(...rs.map((r) => r.x)) + Math.max(...rs.map((r) => r.x + r.w))) / 2;
+            const score = pl.get(k.focus).k * (1 - 0.25 * Math.abs(cx - W / 2) / (W / 2));
+            if (clear && score > bestK + 1e-9) { best = pl; bestK = score; }
+          }
+          best = best || areas.length && S.arrange(k.arrangement, items, k.focus, areas[areas.length - 1], opts);
+          placeCache.set(key, best);
+        }
+        return placeCache.get(key);
+      };
     };
+    // the footnote variant that leaves the focus devices the most room (all keys), classic on ties
+    {
+      let best = null;
+      for (const fv of footVars.length ? footVars : [null]) {
+        const z = zonesFor(fv), pl = makePlace(z);
+        let sc = 0;
+        for (const k of lkeys) { const T = pl(k)?.get(k.focus); sc += T ? Math.log(T.k) : -99; }
+        sc -= 0.004 * (fv?.pref ?? 0);
+        if (!best || sc > best.sc + 1e-9) best = { sc, fv, z, pl };
+      }
+      foot = best.fv; areas = best.z.areas; keepOut = best.z.keepOut; place = best.pl;
+      if (foot && footVars.length > 1) qa.note(`footnote: ${foot.n} line(s), bottom-${foot.side} (${foot.w}×${foot.h} px)`);
+    }
     const LT = S.layoutTrack(lkeys, ids, place, frames);
     for (const [i, k] of lkeys.entries()) qa.note(`layout ${i + 1} @ ${k.t.toFixed(2)}s ${k.arrangement} focus ${k.focus}: ${k.panels.map((id) => { const T = LT.settled[i][id]; const r = S.frameOut(T, frames[id]); return `${id} ${Math.round(r.w)}×${Math.round(r.h)} @ (${Math.round(r.x)}, ${Math.round(r.y)}) k=${T.k.toFixed(3)}`; }).join(' · ')}`);
 
@@ -386,6 +428,35 @@ export default {
     for (const k of lkeys) if (k.t > duration) qa.warn(`layout key at ${k.t.toFixed(2)}s is after the end (${duration.toFixed(2)}s)`);
 
     // ───────── per-panel camera (screen zoom) with the legibility floor ─────────
+    for (const p of PN.values()) p.capIdx = (t) => K.clamp(Math.floor(p.rt.toCapture(p.clock.local(K.frameQuant(t, fps))) * p.cap.fps + 1e-6), 0, p.msrc.frames - 1);
+    /** Tracked box (CSS px) of an event on the capture frame panel p shows at t, or null (fail-closed). */
+    const trackBox = (p, ev, t) => { const tr = X.trackAt(ev, p.capIdx(t), p.cap.fps); return tr && tr.visible ? tr.box : null; };
+    /** A callout's window on the stage clock (its ring is drawn in [t0 − 0.05, t1 + 0.4]). */
+    const coWindow = (p, ci, i) => {
+      const pl0 = p.coPlan[i];
+      const t0 = p.start + (ci.when === 'before' ? p.rt.toFilmFirst(pl0.at) + 0.02 : p.rt.toFilm(ci.ct) + 0.18);
+      const tEnd0 = ci.when === 'before' ? p.start + p.rt.toFilm(ci.ct) + 0.35 : t0 + (ci.co.duration ?? Math.max(2.4, X.readTime(ci.text)));
+      const tEnd = ci.co.duration && ci.when === 'before' ? Math.max(tEnd0, t0 + ci.co.duration) : tEnd0;
+      return { t0, t1: Math.min(duration - 0.1, tEnd) };
+    };
+    /**
+     * What panel p must keep wholly on its screen, and when: every callout target over its drawn
+     * window and every connector endpoint over its window (the union of the tracked, visible
+     * boxes in that window). The camera solves zoom + pan around these (S.targetCamera).
+     */
+    const requirementsOf = (p) => {
+      const out = [];
+      const add = (t0, t1, ev, fixed, what) => {
+        let box = fixed ? { ...fixed } : null;
+        if (!fixed) for (let f = Math.max(0, Math.ceil(t0 * fps - 1e-6)); f / fps <= t1 + 1e-9; f++) { const b = trackBox(p, ev, f / fps); if (b) box = box ? X.union(box, b) : { ...b }; }
+        if (!box) return;
+        if (!S.rectInside(box, p.crop, 1)) { qa.note(`${p.id}: ${what}: target ${JSON.stringify(box)} is not inside the panel's crop — the camera cannot show it`); return; }
+        out.push({ t0, t1, box, what });
+      };
+      p.coIn.forEach((ci, i) => { const w = coWindow(p, ci, i); add(w.t0 - 0.05, w.t1 + 0.4, ci.tev, ci.fixed, `callout "${ci.text}"`); });
+      for (const cn of conIn) for (const E of [cn.A, cn.B]) if (E.p === p) add(cn.t0, cn.t1 + 0.35, E.ev, E.fixed, `connector ${cn.i + 1}`);
+      return out;
+    };
     for (const p of PN.values()) {
       let kMax = 0, kFocus = Infinity;
       for (const [i, k] of lkeys.entries()) {
@@ -397,14 +468,16 @@ export default {
       p.kMax = kMax; p.kFocus = kFocus; // the floor must hold at the SMALLEST focused size
       const zRes = (1.15 * p.dsf) / kMax; // never more than 1.15 output px per captured device px
       let zMin = 1;
-      if (params.legibility > 0 && p.pc.legible !== false && kFocus > 0) zMin = Math.max(1, (params.legibility * unit) / ((p.pc.cssText ?? params.cssText) * kFocus));
-      if (zMin > zRes) { qa.warn(`${p.id}: the legibility floor needs screen zoom ${zMin.toFixed(2)} but the source allows ${zRes.toFixed(2)} — capped (consider crop or a larger focus scale)`); zMin = Math.max(1, zRes); }
+      p.floor = p.pc.legible === false ? 0 : (p.pc.legibility ?? params.legibility);
+      if (p.floor > 0 && kFocus > 0) zMin = Math.max(1, (p.floor * unit) / ((p.pc.cssText ?? params.cssText) * kFocus));
+      p.zCapped = false;
+      if (zMin > zRes) { p.zCapped = true; qa.warn(`${p.id}: the legibility floor needs screen zoom ${zMin.toFixed(2)} but the source allows ${zRes.toFixed(2)} — capped (consider crop or a larger focus scale)`); zMin = Math.max(1, zRes); }
       p.zMin = zMin;
       const zMax = Math.max(1, Math.min(params.zoomMax != null ? K.clamp(params.zoomMax, 1, 4) : 2.2, zRes / zMin));
       p.view = X.makeView({ content: p.crop, viewW: p.sw / zMin, viewH: p.sh / zMin, zMax, fill: K.clamp(params.fill, 0.3, 0.9), padding: params.padding });
       // a desktop UI under a legibility zoom: the wide shot keeps its top-left (navigation and
       // headings read; only the right/bottom margin goes), never a centre crop through the sidebar
-      if (zMin > 1.001 && p.kind === 'browser') p.view.wide = p.view.clampCam({ cx: p.crop.x, cy: p.crop.y, z: 1 });
+      if ((zMin > 1.001 || p.sh < p.crop.h - 1) && p.kind === 'browser') p.view.wide = p.view.clampCam({ cx: p.crop.x, cy: p.crop.y, z: 1 });
       const dur = p.rt.duration;
       let keys;
       if (p.pc.camera === 'wide') keys = [];
@@ -420,9 +493,21 @@ export default {
         }), p.view);
       } else keys = X.planCamera(p.evs, p.view, { lead: params.lead, linger: params.linger, returnGap: params.returnGap, duration: dur });
       p.cam = X.cameraTrack(keys, p.view, undefined, { breathe: params.breathe, duration: dur, fps });
-      p.camAt = (t) => p.cam.at(p.clock.local(t));
-      p.capIdx = (t) => K.clamp(Math.floor(p.rt.toCapture(p.clock.local(K.frameQuant(t, fps))) * p.cap.fps + 1e-6), 0, p.msrc.frames - 1);
-      p.cursor = X.planCursor(p.evs, { seed: K.hash(ctx.seed, 'cursor', p.pi), bounds: { x: p.crop.x, y: p.crop.y, w: p.sw, h: p.sh }, start: (() => { const f = p.evs.find((e) => e.type === 'click' && e.point)?.point; return f ? { x: K.clamp(f.x - 0.2 * p.sw, p.crop.x + 0.14 * p.sw, p.crop.x + 0.86 * p.sw), y: K.clamp(f.y + 0.24 * p.sh, p.crop.y + 0.18 * p.sh, p.crop.y + 0.84 * p.sh) } : { x: p.crop.x + p.sw * 0.6, y: p.crop.y + p.sh * 0.66 }; })() });
+      // target-aware: the planned camera, with every scheduled target kept on the screen (zoom
+      // lowered only as far as that needs; never a hidden callout or connector end)
+      p.reqs = requirementsOf(p);
+      // the legibility zoom is for the device in focus: an unfocused device shows its whole screen
+      // (log-eased with the stage's focus, so a focus change zooms smoothly)
+      const zPow = (t) => (zMin > 1.0001 ? zMin ** (LT.state(t)[p.id].focus - 1) : 1);
+      p.tcam = S.targetCamera((t) => { const c = p.cam.at(p.clock.local(t)); return { cx: c.cx, cy: c.cy, z: c.z * zPow(t) }; }, p.reqs, { sw: p.sw, sh: p.sh, zMin, content: p.crop, margin: params.targetMargin ?? 12 });
+      p.camAt = (t) => p.tcam.at(t);
+      p.camSpeed = (t, dt = 1 / 60) => {
+        const a = p.camAt(t - dt), b = p.camAt(t), zs = (a.z + b.z) / 2;
+        if (p.cam.speed(p.clock.local(t), dt) === 0 && Math.hypot(b.cx - a.cx, b.cy - a.cy) * zs > 0.25 * p.view.viewW) return 0; // a planned cut
+        return (Math.hypot(b.cx - a.cx, b.cy - a.cy) * zs + Math.abs(Math.log(b.z / a.z)) * p.view.viewW * 0.5) / dt;
+      };
+      if (p.reqs.length) qa.note(`${p.id}: target-aware zoom keeps ${p.reqs.length} scheduled target window(s) on screen: ${p.reqs.map((r) => `${r.what} ${r.t0.toFixed(2)}–${r.t1.toFixed(2)}s`).join('; ')}`);
+      p.cursor = X.planCursor(p.evs, { seed: K.hash(ctx.seed, 'cursor', p.pi), bounds: { x: p.crop.x, y: p.crop.y, w: p.crop.w, h: p.crop.h }, start: (() => { const f = p.evs.find((e) => e.type === 'click' && e.point)?.point; return f ? { x: K.clamp(f.x - 0.2 * p.sw, p.crop.x + 0.14 * p.sw, p.crop.x + 0.86 * p.sw), y: K.clamp(f.y + 0.24 * p.sh, p.crop.y + 0.18 * p.sh, p.crop.y + 0.84 * p.sh) } : { x: p.crop.x + p.sw * 0.6, y: p.crop.y + p.sh * 0.66 }; })() });
       p.cursorSize = K.clamp(p.pc.cursor?.size ?? 1, 0.6, 2) * 24;
       p.masks = (p.pc.masks || []).map((mk) => ({ fill: mk.fill || null, box: { x: mk.x, y: mk.y, w: mk.w, h: mk.h }, f0: mk.from != null ? Math.round(X.captureTime(p.cap, mk.from) * p.cap.fps) : -Infinity, f1: mk.to != null ? Math.round(X.captureTime(p.cap, mk.to) * p.cap.fps) : Infinity }));
       if (p.masks.length) qa.note(`${p.id}: ${p.masks.length} redaction mask(s): ${p.masks.map((mk) => `${JSON.stringify(mk.box)} frames ${mk.f0}–${mk.f1}`).join('; ')}`);
@@ -450,9 +535,6 @@ export default {
       if (!S.rectInside(box, clip) || !S.rectInside(r, { x: 0, y: 0, w: W, h: Hs })) return false;
       return !above(p, st).some((q) => S.rectsOverlap(r, q));
     };
-    /** Tracked box (CSS px) of an event on the capture frame panel p shows at t, or null (fail-closed). */
-    const trackBox = (p, ev, t) => { const tr = X.trackAt(ev, p.capIdx(t), p.cap.fps); return tr && tr.visible ? tr.box : null; };
-
     // ───────── connectors with fit: true — choose a window where both ends are visible ─────────
     {
       const step = 1 / fps, FADE = 0.35, MINHOLD = 0.3, SEARCH = 3;
@@ -484,11 +566,7 @@ export default {
     const callouts = [];
     for (const p of PN.values()) {
       p.coIn.forEach((ci, i) => {
-        const pl0 = p.coPlan[i];
-        const t0 = p.start + (ci.when === 'before' ? p.rt.toFilmFirst(pl0.at) + 0.02 : p.rt.toFilm(ci.ct) + 0.18);
-        const tEnd0 = ci.when === 'before' ? p.start + p.rt.toFilm(ci.ct) + 0.35 : t0 + (ci.co.duration ?? Math.max(2.4, X.readTime(ci.text)));
-        const tEnd = ci.co.duration && ci.when === 'before' ? Math.max(tEnd0, t0 + ci.co.duration) : tEnd0;
-        const t1 = Math.min(duration - 0.1, tEnd);
+        const { t0, t1 } = coWindow(p, ci, i);
         const run = K.shape(fL, ci.text, { size: capSize(fL, cCap), tracking: -6 });
         const padX = cCap * 1.05, h = Math.round(cCap * 2.7), w = Math.round(run.advance + padX * 2);
         const co = { ...ci, p, t0, t1, run, w, h, padX };
@@ -674,22 +752,34 @@ export default {
         }
       }
       qa.check('stage-layout', bad.length ? 'fail' : 'pass', bad.length ? `${bad.length} layout violations at rest` : `${lkeys.length} layouts at rest: devices inside the frame, apart, clear of the clock, footnote and caption band`, bad.length ? bad : undefined);
-      // legibility: the focus panel's body text (params.cssText CSS px) on every settled frame
-      if (params.legibility > 0) {
-        const low = [];
-        let n = 0, minPx = Infinity;
+      // legibility: the focus panel's body text (cssText CSS px) on every settled frame, against its
+      // floor (panel legibility ?? params.legibility). A frame under the floor is excused only when
+      // the target-aware zoom lowered the zoom to keep a scheduled target on screen, or the source
+      // resolution caps the zoom; the achieved minimum is reported either way.
+      if (C.panels.some((pc) => pc.legible !== false && (pc.legibility ?? params.legibility) > 0)) {
+        const low = [], per = new Map();
+        let n = 0, minPx = Infinity, excused = 0;
         for (let i = 0; i < nFrames; i++) {
           const t = i / fps;
           if (LT.moving(t)) continue;
           let ki = 0;
           while (ki + 1 < lkeys.length && t >= lkeys[ki + 1].t) ki++;
           const p = PN.get(lkeys[ki].focus);
-          if (p.pc.legible === false) continue;
-          const px = S.textPx(mapOf(p, t).K, p.pc.cssText ?? params.cssText, unit);
+          if (!(p.floor > 0)) continue;
+          const c = p.camAt(t), px = S.textPx(mapOf(p, t).K, p.pc.cssText ?? params.cssText, unit);
           n++; minPx = Math.min(minPx, px);
-          if (px < params.legibility - 0.05) low.push({ t: +t.toFixed(3), panel: p.id, textPx: +px.toFixed(2) });
+          const pr = per.get(p.id) || { min: Infinity, max: 0, n: 0, sum: 0 };
+          pr.min = Math.min(pr.min, px); pr.max = Math.max(pr.max, px); pr.n++; pr.sum += px; per.set(p.id, pr);
+          if (px < p.floor - 0.05) {
+            if (c.capped || p.zCapped) excused++;
+            else low.push({ t: +t.toFixed(3), panel: p.id, textPx: +px.toFixed(2), floor: p.floor });
+          }
         }
-        qa.check('legibility', low.length ? 'fail' : 'pass', low.length ? `${low.length} settled frames show the focus panel's body text (cssText CSS px) under ${params.legibility}px (min ${minPx.toFixed(1)}px)` : `focus panel body text ≥ ${params.legibility}px on all ${n} settled frames (min ${Number.isFinite(minPx) ? minPx.toFixed(1) : '–'}px at a 1080-px short side)`, low.length ? low.slice(0, 20) : undefined);
+        const perTxt = [...per.entries()].map(([id, r]) => `${id} ${r.min.toFixed(1)}–${r.max.toFixed(1)} px (mean ${(r.sum / r.n).toFixed(1)})`).join(', ');
+        qa.check('legibility', low.length ? 'fail' : 'pass', low.length ? `${low.length} settled frames show the focus panel's body text under its floor (min ${minPx.toFixed(1)}px) with no scheduled target forcing the zoom down` : `focus panel body text on ${n} settled frames: ${perTxt}${excused ? `; ${excused} frame(s) under the floor because the zoom keeps scheduled targets on screen` : ''} (at a 1080-px short side; floors ${[...new Set([...PN.values()].map((p) => p.floor))].join('/')} px)`, low.length ? low.slice(0, 20) : undefined);
+        // every device's body text where each layout has settled (the second device too: aim ≥ 12 px)
+        qa.note(`device text px per layout (settled): ${lkeys.map((k, i) => { const t = Math.min(duration - 1 / fps, k.t + k.dur + 0.05); return `${i + 1} ${k.arrangement}: ${k.panels.map((id) => `${id}${id === k.focus ? '*' : ''} ${S.textPx(mapOf(PN.get(id), t).K, PN.get(id).pc.cssText ?? params.cssText, unit).toFixed(1)}`).join(' / ')}`; }).join('; ')}`);
+        qa.note(`legibility achieved (focus panels, settled): min ${Number.isFinite(minPx) ? minPx.toFixed(1) : '–'} px; ${perTxt}`);
       }
       if (clockT) qa.check('story-clock', 'pass', `${clockT.keys.length} keys, monotonic (${clockT.keys.map((k) => `${k.time}@${k.t.toFixed(2)}s`).join(' → ')}), cap ${chip.cap}px`);
     }
@@ -1004,7 +1094,7 @@ export default {
       samplesHint(t) {
         const st = stateAt(t);
         let v = 0;
-        for (const p of PN.values()) if (st[p.id].alpha > 0.002) v = Math.max(v, (p.cam.speed(p.clock.local(t)) * st[p.id].k * p.zMin) / fps);
+        for (const p of PN.values()) if (st[p.id].alpha > 0.002) v = Math.max(v, (p.camSpeed(t) * st[p.id].k * p.zMin) / fps);
         if (LT.moving(t)) {
           const a = stateAt(t - 1 / fps);
           for (const id of ids) v = Math.max(v, Math.hypot(st[id].x - a[id].x, st[id].y - a[id].y) + Math.abs(Math.log(st[id].k / a[id].k)) * W * 0.4);
