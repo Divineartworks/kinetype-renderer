@@ -8,7 +8,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { prepareWords, sentencesOf, quotability } from '../templates/kinetic-captions/speech.js';
 import { annotatePauses } from '../src/cli/pauses.js';
-import { alignOffset, fitGrade } from '../src/cli/compose.js';
+import { alignOffset, fitGrade, readCachedReceipt } from '../src/cli/compose.js';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-director-'));
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -112,4 +112,29 @@ test('relight --only-dark: a face already at a healthy mid-tone is left untouche
   assert.ok(dark.darkness > 0.9 && dark.keyEV > 0.3);
   // without the flag a bright face still gets the gentle key (unchanged behaviour)
   assert.equal(planLight({ face: true, faceShare: 1, faceLuma: 0.5, sceneLuma: 0.5 }, 0.8).neutral, false);
+});
+
+
+test('compose: readCachedReceipt rejects corrupt, null, schema-less, and failed receipts', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-rc-'));
+  try {
+    assert.equal(readCachedReceipt(path.join(dir, 'missing.json')), null);
+    for (const [name, content] of [
+      ['corrupt.json', '{trunc'],
+      ['null.json', 'null'],
+      ['arr.json', '[]'],
+      ['noverdict.json', '{}'],
+      ['empty.json', '{"verdict":{"status":""}}'],
+      ['fail.json', '{"verdict":{"status":"fail"}}'],
+    ]) {
+      const f = path.join(dir, name);
+      fs.writeFileSync(f, content);
+      assert.equal(readCachedReceipt(f), null, name);
+    }
+    const okFile = path.join(dir, 'ok.json');
+    fs.writeFileSync(okFile, JSON.stringify({ verdict: { status: 'pass' } }));
+    assert.equal(readCachedReceipt(okFile)?.verdict?.status, 'pass');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
