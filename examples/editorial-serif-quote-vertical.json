@@ -13,5 +13,8 @@
     "attribution": "Techhalla",
     "role": "AI creator, on stealable workflows"
   },
-  "name": "editorial-serif-quote-vertical"
+  "name": "editorial-serif-quote-vertical",
+  "rules": {
+    "phoneSafeArea": "fail"
+  }
 }

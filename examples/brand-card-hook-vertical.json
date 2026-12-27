@@ -22,5 +22,8 @@
     "logo": {
       "src": "../fixtures/brand/fieldnote-logo-light.svg"
     }
+  },
+  "rules": {
+    "phoneSafeArea": "fail"
   }
 }
