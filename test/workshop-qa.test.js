@@ -611,7 +611,9 @@ test("check-brand-film.mjs strips invisible and bidi Unicode before claim, font,
     runFail({ ...base, content: { headline: "Gua\u00adranteed ROI", footer: "studio.example" } }, ["studio.example"], /income guarantee/);
     runFail({ ...base, content: { headline: "We pro\u2060mise profit", footer: "studio.example" } }, ["studio.example"], /income guarantee/);
     runFail({ ...base, content: { headline: "Hea\ufeffls overnight", footer: "studio.example" } }, ["studio.example"], /medical\/health claim/);
+    runFail({ ...base, content: { headline: "Cu\u034fre and gua\u3164ranteed", footer: "studio.example" } }, ["studio.example"], /medical\/health claim/);
     runFail({ ...base, font: "Frau\u202ences", content: { headline: "Clean", footer: "studio.example" } }, ["studio.example", "--ban-font", "Fraunces"], /Banned font hit/);
+    runFail({ ...base, font: "Frau\ufe0fnces", content: { headline: "Clean", footer: "studio.example" } }, ["studio.example", "--ban-font", "Fraunces"], /Banned font hit/);
     // Also verify literal JSON \u200b escape is stripped after JSON.parse
     const escPath = path.join(tmp, "escaped.json");
     fs.writeFileSync(escPath, '{"template":"glass-ledger","format":"vertical","duration":4.8,"bpm":90,"rules":{"phoneSafeArea":"fail"},"content":{"headline":"Cu\\u200bre fast","footer":"studio.example"}}');

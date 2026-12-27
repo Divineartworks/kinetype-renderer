@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const KINETYPE_BIN = path.resolve(__dirname, '..', 'bin', 'kinetype.js');
 
-const INVISIBLE_RE = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]+/g;
+const INVISIBLE_RE = /[\p{Cf}\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0\u{e0100}-\u{e01ef}]+/gu;
 const stripInvisible = (s) => s.replace(INVISIBLE_RE, '');
 
 const argv = process.argv.slice(2);
