@@ -106,7 +106,7 @@ export default {
     const fN = fonts.get('numeral'), fT = fonts.get('title'), fM = fonts.get('mono');
     const tr = params.tracking;
     const unit = Math.min(W, H) / 1080;
-    const M = Math.round(Math.min(W, H) * 0.07);
+    const M = Math.round(Math.min(W, H) * (ctx.aspect === 'vertical' ? 0.115 : 0.07));
     const IW = W - 2 * M, IH = H - 2 * M;
     const cx = W / 2, cy = H / 2;
     const q = (t) => K.frameQuant(t, fps);
